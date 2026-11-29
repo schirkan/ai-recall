@@ -9,11 +9,11 @@
 
 - Board `ai-recall`: `1d9e2eb5-1bcb-45a1-90f9-27f968afbc0e` abgeschlossen (Review-Fixes und .NET 10); `56069431-1153-4f7d-b635-bd947f78ec61` verfolgt das Single-EXE-Release und den CI-Nachweis.
 
-- `4f3c2984-7d5d-4fd9-aba6-ed0e0c7fa870` abgeschlossen (Worker-Shutdown, Capture-Regeln und Persistenz).
+- `4f3c2984-7d5d-4fd9-aba6-ed0e0c7fa870` abgeschlossen (Worker-Shutdown, Capture-Regeln und Persistenz); `3ee5aa4d-57ba-43a4-8e93-a20f9e43ff0f` abgeschlossen (einheitliches Persistenz-Schema, Spec 0019).
 
 ## Aktueller Status
 
-**2026-11-29 (Einheitliches Persistenz-Schema — Spec 0019):** Die App-Reader schreiben in **ein** Pfadschema (`{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`) und **ein** Frontmatter-Template (`CaptureWriter` + `YamlScalar`). Die reader-spezifischen Verzeichnisse `outlook-mail/`, `onenote/` und `ms-teams/` sowie das eigene Frontmatter von Teams, OneNote und Outlook sind entfernt. Persistiert werden nur Identifier und Review-Infos (Allowlist in `CaptureAttributes`); rein technische Felder (`source`, `strategy`, `contentSource`, `hasContent`, `includeTags`, …) und das Transport-Feld `uiaContent` landen nicht mehr im Frontmatter. Lokal 874/874 Release-Tests, vollständiger Rebuild ohne Warnungen. Siehe `specs/0019-unified-persistence-schema.md`.
+**2026-11-29 (Einheitliches Persistenz-Schema — Spec 0019):** Die App-Reader schreiben in **ein** Pfadschema (`{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`) und **ein** Frontmatter-Template (`CaptureWriter` + `YamlScalar`). Die reader-spezifischen Verzeichnisse `outlook-mail/`, `onenote/` und `ms-teams/` sowie das eigene Frontmatter von Teams, OneNote und Outlook sind entfernt. Persistiert werden nur Identifier und Review-Infos (Allowlist in `CaptureAttributes`); rein technische Felder (`source`, `strategy`, `contentSource`, `hasContent`, `includeTags`, …) und das Transport-Feld `uiaContent` landen nicht mehr im Frontmatter. Lokal 875/875 Release-Tests, vollständiger Rebuild ohne Warnungen. Siehe `specs/0019-unified-persistence-schema.md`.
 
 **2026-11-29 (NAudio 3.3):** Die als veraltet markierten `WasapiCapture`/`WasapiLoopbackCapture` wurden durch `WasapiRecorderBuilder` + Adapter (`WasapiRecorderAdapter`) ersetzt. Die Aufnahme-Logik bleibt unverändert; Nullability-Warnungen in `OfficeComInterop` und `DocumentConverter` wurden behoben.
 
