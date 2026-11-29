@@ -20,6 +20,8 @@
 **2026-11-28 (Architektur-Diagramme):** Drei HTML-Diagramme unter `docs/diagrams/` (Systemübersicht, AppReader-Plugin-System, Ablauf einer Fensteraufnahme) im hellen Diagram-Design-Stil. `self_check.py` und `verify_geometry.py` des Diagram-Design-Skills melden für alle drei Dateien null Befunde; zusätzlich als PNG gerendert und visuell geprüft. Die README verlinkt die Diagramme.
 
 
+**v0.2.2:** Patch-Release mit dem einheitlichen Persistenz-Schema (Spec 0019): ein Pfadschema und ein Frontmatter-Template für alle App-Reader, kuratierte Attribute ohne rein technische Felder. Zusätzlich NAudio-3.3-Aufnahme-API und Warnungsfreiheit im Build. Anwenderrelevante Änderungen stehen in `CHANGELOG.md`.
+
 **v0.2.1:** Patch-Release mit `AiRecall.exe`, Refactorings und neuem README-Schnellstart. Anwenderrelevante Änderungen stehen in `CHANGELOG.md`.
 
 **2026-11-21 (Refactorings):** Conversion und Transkription nutzen gemeinsamen Queue-Shutdown. CLI und Hintergrundaufnahme teilen Filterstufen und Reader-Mapping. Settings und Tessdata nutzen atomare Konfigurationspersistenz; YAML-Werte einschließlich mehrzeiliger UIA-Inhalte und Windows-Pfade werden korrekt gelesen. Lokal 866/866 Release-Tests und `AiRecall.exe --verify-package` erfolgreich.
