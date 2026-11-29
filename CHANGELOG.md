@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## Unreleased
+
+- **Einheitliche Dateien:** Alle Aufnahmen und App-Reader-Dokumente liegen im selben Schema `{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`. Die eigenen Verzeichnisse für Outlook-Mails, OneNote und Teams sind entfallen.
+- **Ein Frontmatter:** App-Reader liefern nur noch den Inhalt; Datum, Reader und Attribute schreibt die Anwendung zentral. Jede Markdown-Datei hat genau einen YAML-Block.
+- **Weniger Attribute:** Im Frontmatter stehen nur noch Angaben, die den Inhalt identifizieren oder bei der späteren Durchsicht helfen — etwa Absender, Betreff, Ordner, Zeitpunkt, Anhang-Liste und Ungelesen-Status. Reine Technik-Angaben zur Erzeugung und der Zwischentransport für die Texterkennung fehlen.
+- **Aufnahmetechnik:** Die Aufnahme von Mikrofon und Systemton nutzt die aktuelle NAudio-3.3-Schnittstelle; die bisherigen veralteten Aufnahme-Klassen sind ersetzt.
+
 ## v0.2.1 – 2026-11-21
 
 - **Windows-Paket:** Das x64-ZIP enthält genau eine Datei: `AiRecall.exe` (vorher `AiRecall.TrayApp.exe`). Die .NET 10 Desktop Runtime (x64) bleibt erforderlich. Die Release-Pipeline prüft die EXE isoliert, bevor sie das ZIP veröffentlicht.

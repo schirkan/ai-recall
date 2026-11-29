@@ -21,7 +21,7 @@ namespace AiRecall.AppReader.Outlook;
 ///         (Default: Inbox, Sent Items), dedupliziert ueber
 ///         <see cref="OutlookEntryStore"/> (EntryID-basiert), filtert Auto-Regel-Mails
 ///         ueber <see cref="OutlookAutoRuleDetector"/>, persistiert neue Mails als
-///         eigene MDs unter <c>capture/yyyy-MM-dd/outlook-mail/</c>.</item>
+///         MDs unter <c>capture/yyyy-MM-dd/OUTLOOK/</c> (zentrales Pfad-Schema).</item>
 /// </list>
 ///
 /// <para>
@@ -38,8 +38,9 @@ namespace AiRecall.AppReader.Outlook;
 /// </para>
 ///
 /// <para>
-/// Persistenz-Schema (Spec 0004 §"Outlook-Spezial: Mail-Log"):
-/// <c>capture/yyyy-MM-dd/outlook-mail/HHmmss-{direction}-{entryIdShort}.md</c>
+/// Persistenz-Schema (zentral, Spec 0004):
+/// <c>capture/yyyy-MM-dd/OUTLOOK/{base}.mail.md</c> — Frontmatter und
+/// Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
 public sealed class OutlookAppReader : AppReaderBase
@@ -47,8 +48,11 @@ public sealed class OutlookAppReader : AppReaderBase
     /// <summary>Outlook-Prozessname (case-insensitive fuer <see cref="MatchesProcess"/>).</summary>
     public const string OutlookProcessName = "OUTLOOK";
 
-    /// <summary>Subfolder unterhalb des Capture-Root, in den Mails geschrieben werden.</summary>
-    public const string MailSubdirectory = "outlook-mail";
+    /// <summary>
+    /// Quell-Ordner fuer Mail-Dokumente. Identisch zum Prozess-Ordner der
+    /// Capture-MDs, damit es nur ein Pfad-Schema gibt.
+    /// </summary>
+    public const string OutlookSourceFolder = "OUTLOOK";
 
     /// <summary>Default-Capture-Root (gleicher Anchor wie <see cref="OutlookConfig.DefaultSeenStatePath"/>).</summary>
     public static string DefaultCaptureRoot() => System.IO.Path.Combine(
@@ -291,50 +295,43 @@ public sealed class OutlookAppReader : AppReaderBase
         }
 
         var direction = InferDirection(folder);
-        var now = DateTimeOffset.Now;
-        var dayDir = System.IO.Path.Combine(
-            System.IO.Path.GetFullPath(_captureRoot),
-            now.ToString("yyyy-MM-dd"),
-            MailSubdirectory);
-        Directory.CreateDirectory(dayDir);
-
-        var stamp = now.ToString("HHmmss");
-        var fileName = $"{stamp}-{direction}-{ShortId(mail.EntryId)}.md";
-        var fullPath = System.IO.Path.Combine(dayDir, fileName);
-
         var version = typeof(OutlookAppReader).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-        var md = new StringBuilder();
-        md.AppendLine("---");
-        md.AppendLine($"timestamp: {now:O}");
-        md.AppendLine($"kind: \"mail\"");
-        md.AppendLine($"direction: \"{direction}\"");
-        md.AppendLine($"entryId: {YamlScalar.Quote(mail.EntryId)}");
-        md.AppendLine($"subject: {YamlScalar.Quote(mail.Subject)}");
-        md.AppendLine($"from: {YamlScalar.Quote(mail.From)}");
-        md.AppendLine($"folder: {YamlScalar.Quote(folder)}");
-        md.AppendLine($"date: {mail.ReceivedTime:O}");
-        md.AppendLine($"lastModificationTime: {mail.LastModificationTime:O}");
-        md.AppendLine($"unread: {(mail.UnRead ? "true" : "false")}");
-        md.AppendLine($"hasAttachments: false");
-        md.AppendLine($"autoRuleSuspect: false");
-        md.AppendLine($"source: \"outlook-com\"");
-        md.AppendLine($"reader: \"AiRecall.AppReader.Outlook\"");
-        md.AppendLine($"readerVersion: \"{version}\"");
-        md.AppendLine("---");
-        md.AppendLine();
-        md.AppendLine($"# {mail.Subject}");
-        md.AppendLine();
-        md.AppendLine($"**From:** {mail.From}  ");
-        md.AppendLine($"**Received:** {mail.ReceivedTime:yyyy-MM-dd HH:mm:ss zzz}  ");
-        md.AppendLine($"**Folder:** {folder}  ");
-        md.AppendLine($"**Direction:** {direction}  ");
-        md.AppendLine($"**Source:** Outlook COM ({(string.IsNullOrEmpty(mail.HtmlBody) ? "Plain" : "HTML")})  ");
-        md.AppendLine();
-        md.AppendLine("## Body");
-        md.AppendLine();
-        md.AppendLine(string.IsNullOrWhiteSpace(bodyMd) ? "_(empty)_" : bodyMd);
 
-        File.WriteAllText(fullPath, md.ToString(), new UTF8Encoding(false));
+        var body = new StringBuilder();
+        body.AppendLine($"**From:** {mail.From}  ");
+        body.AppendLine($"**Received:** {mail.ReceivedTime:yyyy-MM-dd HH:mm:ss zzz}  ");
+        body.AppendLine($"**Folder:** {folder}  ");
+        body.AppendLine($"**Direction:** {direction}  ");
+        body.AppendLine();
+        body.AppendLine("## Body");
+        body.AppendLine();
+        body.AppendLine(string.IsNullOrWhiteSpace(bodyMd) ? "_(empty)_" : bodyMd);
+
+        // Ident und Review-Felder. Das YAML-Frontmatter schreibt zentral
+        // CaptureWriter — gleiches Schema wie alle anderen Capture-Dokumente.
+        var record = new AppContentRecord(
+            body.ToString(),
+            ContextLabel: mail.Subject,
+            ContextKind: "mail",
+            ReaderName: DisplayName,
+            ReaderVersion: version,
+            Extra: new Dictionary<string, string>
+            {
+                ["entryId"] = mail.EntryId,
+                ["subject"] = mail.Subject,
+                ["from"] = mail.From,
+                ["folder"] = folder,
+                ["receivedTime"] = mail.ReceivedTime.ToString("O"),
+                ["unread"] = mail.UnRead ? "true" : "false",
+                ["direction"] = direction,
+            });
+
+        var fullPath = CaptureWriter.WriteReaderDocument(
+            record,
+            _captureRoot,
+            DateTimeOffset.Now,
+            OutlookSourceFolder,
+            ".mail");
 
         if (_logger != null)
         {
@@ -396,7 +393,6 @@ public sealed class OutlookAppReader : AppReaderBase
             ["folder"] = mail.FolderName ?? "(unknown)",
             ["receivedTime"] = mail.ReceivedTime.ToString("O"),
             ["unread"] = mail.UnRead ? "true" : "false",
-            ["source"] = "com-inspector",
         };
 
         return new AppReaderResult(
@@ -447,7 +443,6 @@ public sealed class OutlookAppReader : AppReaderBase
             ["from"] = first.From,
             ["folder"] = first.FolderName ?? "(unknown)",
             ["receivedTime"] = first.ReceivedTime.ToString("O"),
-            ["source"] = "com-explorer-selection",
             ["selectionCount"] = mails.Count.ToString(),
         };
 
@@ -484,13 +479,8 @@ public sealed class OutlookAppReader : AppReaderBase
 
         var extra = new Dictionary<string, string>
         {
-            ["titleKind"] = title.Kind.ToString(),
             ["folder"] = title.FolderName ?? string.Empty,
             ["subject"] = title.Subject,
-            ["isReadOnly"] = title.IsReadOnly ? "true" : "false",
-            ["hasUnsavedMarker"] = title.HasUnsavedMarker ? "true" : "false",
-            ["hasUnreadCounter"] = title.HasUnreadCounter ? "true" : "false",
-            ["source"] = "title-fallback",
         };
 
         return new AppReaderResult(

@@ -30,7 +30,8 @@ namespace AiRecall.AppReader.Teams;
 /// </list>
 ///
 /// <para>
-/// Persistenz-Schema (Spec 0011): <c>capture/yyyy-MM-dd/ms-teams/HHmmss-{chatIdShort}.md</c>.
+/// Persistenz-Schema (zentral, Spec 0011): <c>capture/yyyy-MM-dd/{process}/{base}.content.md</c>.
+/// Frontmatter und Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
 public sealed class TeamsAppReader : AppReaderBase
@@ -38,8 +39,6 @@ public sealed class TeamsAppReader : AppReaderBase
     /// <summary>Modern-Teams-Prozessname (case-insensitive fuer <see cref="AppReaderBase.MatchesProcess"/>).</summary>
     public const string TeamsProcessName = "ms-teams";
 
-    /// <summary>Subfolder unterhalb des Capture-Root, in den Chat-Captures geschrieben werden.</summary>
-    public const string ChatSubdirectory = "ms-teams";
 
     private ILogger? _logger;
 
@@ -149,22 +148,21 @@ public sealed class TeamsAppReader : AppReaderBase
                 IsMeeting: titleInfo.IsMeeting);
 
             // 9) Markdown-Composition
-            var md = BuildFullMarkdown(
-                hierarchy, captured!.BodyMarkdown, captured!.Source ?? "",
-                senderList, cfg);
+            var md = BuildFullMarkdown(hierarchy, captured!.BodyMarkdown);
 
-            // 10) AppReaderResult
+            // 10) AppReaderResult — Identifier und Review-Infos. Das
+            //     YAML-Frontmatter schreibt zentral CaptureWriter.
             var extra = new Dictionary<string, string>
             {
                 ["chatId"] = chatId,
-                ["chatIdShort"] = hierarchy.ChatIdShort,
                 ["chatTitle"] = titleInfo.FormattedTitle,
                 ["chatType"] = titleInfo.ChatTypeLabel,
                 ["isMeeting"] = titleInfo.IsMeeting ? "true" : "false",
-                ["senderCount"] = senderList.Length.ToString(),
-                ["source"] = captured!.Source ?? "",
-                ["strategy"] = cfg.PreferredStrategy,
             };
+            if (senderList.Length > 0)
+            {
+                extra["senders"] = string.Join(", ", senderList);
+            }
 
             return new AppReaderResult(
                 ContentMarkdown: md,
@@ -281,46 +279,18 @@ public sealed class TeamsAppReader : AppReaderBase
 
     internal string BuildFullMarkdown(
         TeamsHierarchyInfo hierarchy,
-        string bodyMd,
-        string source,
-        IReadOnlyList<string> senderList,
-        TeamsConfig cfg)
+        string bodyMd)
     {
         var sb = new StringBuilder();
-        var now = DateTimeOffset.Now;
-        var version = typeof(TeamsAppReader).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
-        // YAML-Frontmatter
-        sb.AppendLine("---");
-        sb.AppendLine($"timestamp: {now:O}");
-        sb.AppendLine($"kind: \"teams-chat\"");
-        sb.AppendLine($"chatId: {YamlScalar.Quote(hierarchy.ChatId)}");
-        sb.AppendLine($"chatTitle: {YamlScalar.Quote(hierarchy.ChatTitle)}");
-        sb.AppendLine($"chatType: {YamlScalar.Quote(hierarchy.ChatType)}");
-        sb.AppendLine($"isMeeting: {(hierarchy.IsMeeting ? "true" : "false")}");
-        sb.AppendLine($"strategy: {YamlScalar.Quote(cfg.PreferredStrategy)}");
-        sb.AppendLine($"senderCount: {senderList.Count}");
-        if (senderList.Count > 0)
-        {
-            sb.AppendLine($"senders: {YamlScalar.Quote(string.Join(", ", senderList))}");
-        }
-        sb.AppendLine($"source: {YamlScalar.Quote(source)}");
-        sb.AppendLine($"reader: \"AiRecall.AppReader.Teams\"");
-        sb.AppendLine($"readerVersion: \"{version}\"");
-        sb.AppendLine("---");
-
-        // Header
-        sb.AppendLine();
+        // Header — das YAML-Frontmatter schreibt zentral CaptureWriter.
         sb.AppendLine($"# {hierarchy.ChatTitle}");
         sb.AppendLine();
-        sb.AppendLine($"*Source: Teams ({source})*  ");
         sb.AppendLine($"*Chat-Type: {hierarchy.ChatType}*  ");
         if (hierarchy.IsMeeting)
         {
             sb.AppendLine("*Hinweis: Meeting-Chat erkannt.*  ");
         }
-        sb.AppendLine();
-        sb.AppendLine("---");
         sb.AppendLine();
 
         // Body

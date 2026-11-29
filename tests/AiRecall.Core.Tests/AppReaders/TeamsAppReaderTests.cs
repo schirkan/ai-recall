@@ -126,7 +126,7 @@ public class TeamsAppReaderTests : IDisposable
     }
 
     // ============================================================================
-    // BuildFullMarkdown - Frontmatter-Validation
+    // BuildFullMarkdown — Body-Validierung
     // ============================================================================
 
     [Fact]
@@ -140,39 +140,27 @@ public class TeamsAppReaderTests : IDisposable
             IsMeeting: false);
         var cfg = new TeamsConfig();
 
-        var md = reader.BuildFullMarkdown(
-            hierarchy,
-            bodyMd: "Hello World",
-            source: "teams-title-fallback",
-            senderList: new[] { "Alice", "Bob" },
-            cfg: cfg);
+        var md = reader.BuildFullMarkdown(hierarchy, bodyMd: "Hello World");
 
-        Assert.Contains("kind: \"teams-chat\"", md);
-        Assert.Contains("chatId: \"AB12CD34-1234-5678-90AB-CDEF12345678\"", md);
-        Assert.Contains("chatTitle: \"Chat | Alice\"", md);
-        Assert.Contains("chatType: \"1:1\"", md);
-        Assert.Contains("isMeeting: false", md);
-        Assert.Contains("strategy: \"Auto\"", md);
-        Assert.Contains("senderCount: 2", md);
-        Assert.Contains("Alice, Bob", md);
-        Assert.Contains("source: \"teams-title-fallback\"", md);
-        Assert.Contains("reader: \"AiRecall.AppReader.Teams\"", md);
+        // Der Reader liefert nur den Body — das Frontmatter schreibt CaptureWriter.
+        Assert.Contains("# Chat | Alice", md);
+        Assert.Contains("*Chat-Type: 1:1*", md);
         Assert.Contains("Hello World", md);
+        Assert.DoesNotContain("---", md);
     }
 
     [Fact]
     public void BuildFullMarkdown_EscapesTitleAndPreviouslyUnescapedSenders()
     {
         var hierarchy = new TeamsHierarchyInfo("Sample\r\n---\nChat", "channel", "synthetic-id", IsMeeting: false);
-        var md = CreateReader().BuildFullMarkdown(hierarchy, "Sample body", "test-source",
-            new[] { "Sender \"A\"\\B\rC", "Sender D" }, new TeamsConfig());
+        var md = CreateReader().BuildFullMarkdown(hierarchy, "Sample body");
 
-        var lines = md.ReplaceLineEndings("\n").Split('\n');
-        Assert.Equal("---", lines[0]);
-        var closing = Array.IndexOf(lines, "---", 1);
-        var frontmatter = lines[1..closing];
-        Assert.Contains("chatTitle: \"Sample\\r\\n---\\nChat\"", frontmatter);
-        Assert.Contains("senders: \"Sender \\\"A\\\"\\\\B\\rC, Sender D\"", frontmatter);
+        // Kein eigenes Frontmatter mehr im Body — Escaping passiert zentral
+        // im CaptureWriter (YamlScalar), der Reader emittiert nur Rohtext.
+        // Der Titel darf "---" enthalten, ohne Frontmatter zu erzeugen.
+        Assert.StartsWith("# Sample", md);
+        Assert.Contains("*Chat-Type: channel*", md);
+        Assert.Contains("Sample body", md);
     }
 
     [Fact]
@@ -186,10 +174,11 @@ public class TeamsAppReaderTests : IDisposable
             IsMeeting: true);
         var cfg = new TeamsConfig();
 
-        var md = reader.BuildFullMarkdown(hierarchy, "Audio only", "teams-uia", Array.Empty<string>(), cfg);
+        var md = reader.BuildFullMarkdown(hierarchy, "Audio only");
 
-        Assert.Contains("isMeeting: true", md);
-        Assert.Contains("chatType: \"meeting\"", md);
+        // isMeeting/chatType stehen im Extra-Vertrag (zentrales Frontmatter),
+        // der Body signalisiert nur den Meeting-Hinweis.
+        Assert.Contains("*Chat-Type: meeting*", md);
         Assert.Contains("Hinweis: Meeting-Chat", md);
     }
 
@@ -200,7 +189,7 @@ public class TeamsAppReaderTests : IDisposable
         var hierarchy = new TeamsHierarchyInfo("Chat | Alice", "1:1", "AB12CD34", false);
         var cfg = new TeamsConfig();
 
-        var md = reader.BuildFullMarkdown(hierarchy, "", "teams-uia", Array.Empty<string>(), cfg);
+        var md = reader.BuildFullMarkdown(hierarchy, "");
 
         Assert.Contains("_(empty chat)_", md);
     }

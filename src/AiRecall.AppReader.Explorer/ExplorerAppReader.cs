@@ -76,7 +76,6 @@ public sealed class ExplorerAppReader : AppReaderBase
                 Extra: new Dictionary<string, string>
                 {
                     ["path"] = path,
-                    ["title"] = window.Title ?? ""
                 });
         }
         catch (Exception ex)

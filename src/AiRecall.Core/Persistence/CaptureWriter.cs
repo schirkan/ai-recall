@@ -144,6 +144,12 @@ public static class CaptureWriter
             UpdateOrAddFrontmatterField(frontmatter, "conversionSteps", conversionSteps);
         if (converterUsed != null)
             UpdateOrAddFrontmatterField(frontmatter, "converterUsed", converterUsed);
+        if (conversionStatus is "done" or "partial")
+        {
+            // uiaContent war reiner Transport fuer die Konvertierung — der
+            // Inhalt steht jetzt im Body und gehoert nicht ins Frontmatter.
+            RemoveFrontmatterField(frontmatter, "uiaContent");
+        }
 
         // Schreibe zurueck. Bug-Bash 2026-07-06 I-17: Split('\n') auf einer
         // CRLF-Datei hinterlaesst an jeder Zeile ein Trailing-\r, das mit
@@ -391,6 +397,29 @@ public static class CaptureWriter
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Liefert einen freien Dateipfad. Existiert die Zieldatei bereits, wird
+    /// ein Zaehler-Suffix angehaengt (-1, -2, ...). Das schuetzt den
+    /// Outlook-Mail-Log davor, dass zwei Mails, die im selben Sweep in
+    /// derselben Millisekunde geschrieben werden, einander ueberschreiben.
+    /// </summary>
+    private static string ResolveUniquePath(string dayDir, string fileName)
+    {
+        var path = Path.Combine(dayDir, fileName);
+        if (!File.Exists(path)) return path;
+
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+
+        for (var i = 1; i < 1000; i++)
+        {
+            var candidate = Path.Combine(dayDir, $"{stem}-{i}{extension}");
+            if (!File.Exists(candidate)) return candidate;
+        }
+
+        return path;
+    }
+
     private static string SanitizeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
@@ -427,38 +456,86 @@ public static class CaptureWriter
         string? appContext)
     {
         var sb = new StringBuilder();
+        AppendReaderFrontmatter(sb, result, timestamp, window.ProcessName);
+        sb.AppendLine();
+        sb.AppendLine($"# {result.ContextLabel ?? $"{result.ContextKind ?? "App-Reader"} — {window.ProcessName}"}");
+        sb.AppendLine();
+        sb.AppendLine(result.ContentMarkdown.TrimEnd());
+        if (result.Extra is not null &&
+            result.Extra.TryGetValue("uiaContent", out var uia) && !string.IsNullOrWhiteSpace(uia))
+        {
+            sb.AppendLine();
+            sb.AppendLine("## App Reader Content (UIA)");
+            sb.AppendLine();
+            sb.AppendLine("```");
+            sb.AppendLine(uia.Trim());
+            sb.AppendLine("```");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Zentrales Frontmatter fuer alle Reader-Dokumente: Core-Felder plus
+    /// kuratierte Attribute (Identifier und Review-Infos, siehe
+    /// <see cref="CaptureAttributes"/>). Rein technische Felder der Reader und
+    /// Transport-Felder (uiaContent) werden nicht ins Frontmatter geschrieben.
+    /// </summary>
+    private static void AppendReaderFrontmatter(
+        StringBuilder sb,
+        AppContentRecord result,
+        DateTimeOffset timestamp,
+        string? process = null)
+    {
         sb.AppendLine("---");
         sb.AppendLine($"timestamp: {timestamp:O}");
         sb.AppendLine($"kind: {YamlScalar.Quote(result.ContextKind ?? "unknown")}");
         sb.AppendLine($"reader: {YamlScalar.Quote(result.ReaderName)}");
         sb.AppendLine($"readerVersion: {YamlScalar.Quote(result.ReaderVersion)}");
+        if (!string.IsNullOrEmpty(process))
+        {
+            sb.AppendLine($"process: {YamlScalar.Quote(process)}");
+        }
         if (!string.IsNullOrEmpty(result.ContextLabel))
         {
             sb.AppendLine($"context: {YamlScalar.Quote(result.ContextLabel)}");
         }
-        sb.AppendLine($"process: {YamlScalar.Quote(window.ProcessName)}");
-        sb.AppendLine($"pid: {window.ProcessId}");
-        if (result.Extra is { Count: > 0 })
+        foreach (var kv in CaptureAttributes.Filter(result.Extra))
         {
-            foreach (var kv in result.Extra)
-            {
-                var key = kv.Key.Length > 0 && char.IsAsciiLetter(kv.Key[0]) &&
-                    kv.Key.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-')
-                    ? kv.Key
-                    : YamlScalar.Quote(kv.Key);
-                sb.AppendLine($"{key}: {YamlScalar.Quote(kv.Value)}");
-            }
+            sb.AppendLine($"{kv.Key}: {YamlScalar.Quote(kv.Value)}");
         }
         sb.AppendLine("---");
+    }
+
+    /// <summary>
+    /// Schreibt ein Reader-Dokument ohne Fenster-Bezug (z. B. Outlook-Mail-Log)
+    /// in dasselbe Layout wie alle anderen Captures:
+    /// <c>{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md</c>. Frontmatter und
+    /// Attribut-Politik sind identisch zur Content-MD.
+    /// </summary>
+    public static string WriteReaderDocument(
+        AppContentRecord content,
+        string captureRoot,
+        DateTimeOffset timestamp,
+        string source,
+        string suffix = ".reader")
+    {
+        var dayDir = Path.Combine(
+            Path.GetFullPath(captureRoot),
+            timestamp.ToString("yyyy-MM-dd"),
+            SanitizeFileName(source));
+        Directory.CreateDirectory(dayDir);
+
+        var baseName = BuildBaseName(timestamp);
+        var path = ResolveUniquePath(dayDir, baseName + suffix + ".md");
+
+        var sb = new StringBuilder();
+        AppendReaderFrontmatter(sb, content, timestamp);
         sb.AppendLine();
-        sb.AppendLine($"# {result.ContextKind ?? "App-Reader"} — {window.ProcessName}");
+        sb.AppendLine($"# {content.ContextLabel ?? content.ContextKind ?? "App-Reader"}");
         sb.AppendLine();
-        if (!string.IsNullOrEmpty(result.ContextLabel))
-        {
-            sb.AppendLine($"**Context:** {result.ContextLabel}");
-            sb.AppendLine();
-        }
-        sb.AppendLine(result.ContentMarkdown.TrimEnd());
-        return sb.ToString();
+        sb.AppendLine(content.ContentMarkdown.TrimEnd());
+
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        return path;
     }
 }

@@ -133,8 +133,6 @@ public sealed class BrowserAppReader : AppReaderBase
                 {
                     ["tabTitle"] = tabTitle,
                     ["url"] = url ?? "",
-                    ["process"] = window.ProcessName,
-                    ["contentSource"] = contentSource
                 });
         }
         catch (Exception ex)

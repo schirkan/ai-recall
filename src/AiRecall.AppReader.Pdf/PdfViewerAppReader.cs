@@ -97,7 +97,6 @@ public sealed class PdfViewerAppReader : AppReaderBase
                 {
                     ["fileName"] = fileName,
                     ["filePath"] = fullPath ?? string.Empty,
-                    ["hasFullPath"] = (!string.IsNullOrEmpty(fullPath)).ToString(),
                     ["pageInfo"] = pageInfo ?? string.Empty
                 });
         }

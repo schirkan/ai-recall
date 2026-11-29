@@ -30,7 +30,6 @@ public sealed class PowerPointAppReader : AppReaderBase
         {
             var extra = new Dictionary<string, string>();
             string? filePath = null;
-            string source;
 
             // 1) COM-Pfad
             var (expectedFileName, _, _) = ParseTitle(window.Title);
@@ -39,11 +38,6 @@ public sealed class PowerPointAppReader : AppReaderBase
             if (comInfo is not null)
             {
                 filePath = comInfo.FullPath;
-                source = "com";
-            }
-            else
-            {
-                source = "title-uia";
             }
 
             // 2) UIA-Rohcontent
@@ -51,18 +45,16 @@ public sealed class PowerPointAppReader : AppReaderBase
             var useUia = context.Config.AppReader.Documents.EnableUiaExtraction;
             string? uiaContent = useUia ? UiaTextExtractor.TryExtract(window.Handle, maxChars) : null;
 
-            // 3) Extra aufbauen
+            // 3) Extra aufbauen — filePath ist Identifier, uiaContent reiner
+            //    Transport fuer den ConversionWorker (wird nicht persistiert).
             if (!string.IsNullOrEmpty(filePath))
             {
                 extra["filePath"] = filePath;
-                extra["fileName"] = System.IO.Path.GetFileName(filePath);
             }
             if (!string.IsNullOrEmpty(uiaContent))
             {
                 extra["uiaContent"] = uiaContent;
             }
-            extra["source"] = source;
-            extra["hasContent"] = (!string.IsNullOrEmpty(uiaContent) || !string.IsNullOrEmpty(filePath)).ToString();
 
             // 4) ContextLabel
             var (fallbackFileName, isUntitled, isReadOnly) = ParseTitle(window.Title);

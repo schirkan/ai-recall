@@ -163,13 +163,18 @@ public sealed class OneNoteAppReader : AppReaderBase
    - **Stufe 4** — null zurückgeben wenn alle Stages scheitern.
 4. `OneNoteComInterop.GetPageContentXml(pageId)` → XML-String.
 5. `OneNotePageXmlToMarkdown.Convert(xml, OneNoteConfig)` → Markdown-String.
-6. Persist via `CaptureWriter.WriteContent(window, "onenote", md, frontmatter)`.
+6. Persist via `CaptureWriter.WriteContent(...)` — Frontmatter und Attribut-Politik zentral (Spec 0019).
 7. Return `AppReaderResult.Success(window, info.PageId, ReadKind.ActivePage)`.
 
 **Throttle:** Nicht relevant (kein OnPoll). TriggerSupervisor ruft `Read`
 nur bei explizitem Trigger (Ctrl+Shift+R oder Auto-Trigger alle `n` Sek.).
 
 ### Persistenz-Schema (analog Outlook)
+
+> **Überholt durch [Spec 0019](0019-unified-persistence-schema.md).** Es gibt kein
+> eigenes `onenote/`-Verzeichnis und kein reader-eigenes Frontmatter mehr —
+> der OneNote-Reader liefert nur Body und Attribute, das Frontmatter schreibt
+> zentral der `CaptureWriter`. Die Beschreibung unten zeigt den damaligen Stand.
 
 ```
 capture/<yyyy-MM-dd>/onenote/<HHmmss>-<pageIdShort>.md
@@ -196,6 +201,12 @@ source: onenote-com
 reader: AiRecall.AppReader.OneNote
 readerVersion: "0.1.0"
 ```
+
+**Aktueller Stand (Spec 0019):** zentrales Schema
+`capture/<yyyy-MM-dd>/<source>/<base>.content.md` mit zentralem Frontmatter.
+Persistiert werden `pageId`, `pageTitle`, `section`, `notebook`, `lastModified`
+und `attachments`; die technischen Felder `strategy`, `includeImages`,
+`includeTags`, `source`, `notebookId` und `sectionId` werden nicht geschrieben.
 
 ## Konfiguration (`OneNoteConfig`)
 
@@ -314,13 +325,13 @@ in `src/AiRecall.AppReader.OneNote/`:
 - [x] `OneNoteHierarchyInfo` record mit `PageId`, `PageTitle`, `SectionId`, `SectionTitle`, `NotebookId`, `NotebookTitle`, `LastModified` — implementiert in `OneNoteHierarchyInfo.cs` (Cluster 2).
 - [x] `PageIdShort`-Property (erste 8 Zeichen ohne Bindestriche) — implementiert in `OneNoteHierarchyInfo`.
 - [x] `HasMinimumInfo`-Property (PageId gesetzt?) — implementiert in `OneNoteHierarchyInfo`.
-- [x] `OneNoteAppReader.BuildFullMarkdown(info, body, xml, cfg)` produziert YAML-Frontmatter + Header + Body — implementiert (internal, fuer Tests via `InternalsVisibleTo`).
+- [x] `OneNoteAppReader.BuildFullMarkdown(info, body, xml, cfg)` produziert Header + Body ohne Frontmatter — das schreibt zentral `CaptureWriter` (Spec 0019); implementiert (internal, fuer Tests via `InternalsVisibleTo`).
 - [x] `HierarchyDepth`-konfigurierbar (PageOnly / PageAndSection / PageAndSectionAndNotebook) — implementiert via `ShouldIncludeSection`/`ShouldIncludeNotebook`.
 
 ### ON-6 — Persistenz-Schema
-- [x] Schema: `capture/yyyy-MM-dd/onenote/HHmmss-{pageIdShort}.md` — implementiert durch `CaptureWriter.WriteContent` (TriggerWorker-Pfad).
-- [x] YAML-Frontmatter-Felder: timestamp, kind=onenote-page, pageId, pageTitle, [section/sectionId], [notebook/notebookId], lastModified, strategy, includeImages, includeTags, attachments, source=onenote-com, reader, readerVersion — implementiert in `BuildFullMarkdown`.
-- [x] YAML-Escape (Backslash/Double-Quote/Newline) — implementiert in `EscapeYaml`-Helper.
+- [x] Schema: `capture/yyyy-MM-dd/onenote/HHmmss-{pageIdShort}.md` — **superseded by Spec 0019**: heute zentral `capture/yyyy-MM-dd/<source>/<base>.content.md` via `CaptureWriter.WriteContent` (TriggerWorker-Pfad).
+- [x] YAML-Frontmatter-Felder: timestamp, kind=onenote-page, pageId, pageTitle, [section/sectionId], [notebook/notebookId], lastModified, strategy, includeImages, includeTags, attachments, source=onenote-com, reader, readerVersion — **superseded by Spec 0019**: zentrales Frontmatter in `CaptureWriter`, persistiert werden nur `pageId`, `pageTitle`, `section`, `notebook`, `lastModified`, `attachments`.
+- [x] YAML-Escape (Backslash/Double-Quote/Newline) — zentral in `YamlScalar` (Spec 0019).
 
 ### ON-7 — Tests + Plugin-Discovery
 - [x] `AppReaderRegistry.LoadFromDirectory` scannt automatisch `AiRecall.AppReader.OneNote.dll` — durch Pattern-Match.

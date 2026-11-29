@@ -13,6 +13,10 @@
 
 ## Aktueller Status
 
+**2026-11-29 (Einheitliches Persistenz-Schema — Spec 0019):** Die App-Reader schreiben in **ein** Pfadschema (`{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`) und **ein** Frontmatter-Template (`CaptureWriter` + `YamlScalar`). Die reader-spezifischen Verzeichnisse `outlook-mail/`, `onenote/` und `ms-teams/` sowie das eigene Frontmatter von Teams, OneNote und Outlook sind entfernt. Persistiert werden nur Identifier und Review-Infos (Allowlist in `CaptureAttributes`); rein technische Felder (`source`, `strategy`, `contentSource`, `hasContent`, `includeTags`, …) und das Transport-Feld `uiaContent` landen nicht mehr im Frontmatter. Lokal 874/874 Release-Tests, vollständiger Rebuild ohne Warnungen. Siehe `specs/0019-unified-persistence-schema.md`.
+
+**2026-11-29 (NAudio 3.3):** Die als veraltet markierten `WasapiCapture`/`WasapiLoopbackCapture` wurden durch `WasapiRecorderBuilder` + Adapter (`WasapiRecorderAdapter`) ersetzt. Die Aufnahme-Logik bleibt unverändert; Nullability-Warnungen in `OfficeComInterop` und `DocumentConverter` wurden behoben.
+
 **2026-11-28 (Architektur-Diagramme):** Drei HTML-Diagramme unter `docs/diagrams/` (Systemübersicht, AppReader-Plugin-System, Ablauf einer Fensteraufnahme) im hellen Diagram-Design-Stil. `self_check.py` und `verify_geometry.py` des Diagram-Design-Skills melden für alle drei Dateien null Befunde; zusätzlich als PNG gerendert und visuell geprüft. Die README verlinkt die Diagramme.
 
 

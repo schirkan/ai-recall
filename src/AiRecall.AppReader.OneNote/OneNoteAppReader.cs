@@ -32,7 +32,8 @@ namespace AiRecall.AppReader.OneNote;
 /// </list>
 ///
 /// <para>
-/// Persistenz-Schema (Spec 0010): <c>capture/yyyy-MM-dd/onenote/HHmmss-{pageIdShort}.md</c>.
+/// Persistenz-Schema (zentral, Spec 0010): <c>capture/yyyy-MM-dd/{process}/{base}.content.md</c>.
+/// Frontmatter und Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
 public sealed class OneNoteAppReader : AppReaderBase
@@ -40,8 +41,6 @@ public sealed class OneNoteAppReader : AppReaderBase
     /// <summary>OneNote-Prozessname (case-insensitive fuer <see cref="AppReaderBase.MatchesProcess"/>).</summary>
     public const string OneNoteProcessName = "OneNote";
 
-    /// <summary>Subfolder unterhalb des Capture-Root, in den Pages geschrieben werden.</summary>
-    public const string PageSubdirectory = "onenote";
 
     private ILogger? _logger;
     private string _captureRoot = string.Empty;
@@ -122,26 +121,11 @@ public sealed class OneNoteAppReader : AppReaderBase
             bodyMd = TruncateBody(bodyMd, cfg.MaxContentKB);
 
             // 7) Header-Composition: Hierarchy + MD-Body
-            var md = BuildFullMarkdown(info, bodyMd, xml, cfg);
+            var md = BuildFullMarkdown(info, bodyMd, cfg);
 
-            // 8) Extra-Felder fuer Frontmatter-Supplement
-            var extra = new Dictionary<string, string>
-            {
-                ["pageId"] = info.PageId,
-                ["pageIdShort"] = info.PageIdShort,
-                ["pageTitle"] = info.PageTitle ?? string.Empty,
-                ["section"] = info.SectionTitle ?? string.Empty,
-                ["sectionId"] = info.SectionId ?? string.Empty,
-                ["notebook"] = info.NotebookTitle ?? string.Empty,
-                ["notebookId"] = info.NotebookId ?? string.Empty,
-                ["lastModified"] = info.LastModified == DateTime.MinValue
-                    ? string.Empty
-                    : info.LastModified.ToString("O"),
-                ["strategy"] = cfg.ActivePageStrategy,
-                ["includeImages"] = cfg.IncludeImages ? "true" : "false",
-                ["includeTags"] = cfg.IncludeTags ? "true" : "false",
-                ["source"] = "onenote-com",
-            };
+            // 8) Extra-Felder — Identifier und Review-Infos. Das
+            //    YAML-Frontmatter schreibt zentral CaptureWriter.
+            var extra = BuildExtra(info, xml);
 
             return new AppReaderResult(
                 ContentMarkdown: md,
@@ -199,84 +183,41 @@ public sealed class OneNoteAppReader : AppReaderBase
     // ============================================================================
 
     /// <summary>
-    /// Baut das vollstaendige Markdown mit YAML-Frontmatter, Hierarchy-Header
-    /// und Body. Pattern aus OutlookAppReader.WriteMailCapture uebernommen
-    /// (Spec 0010 \u00a7Persistenz-Schema).
+    /// Baut das vollstaendige Markdown mit Hierarchy-Header und Body. Das
+    /// YAML-Frontmatter schreibt zentral CaptureWriter (Spec 0010 \u00a7Persistenz-Schema).
     /// </summary>
     internal string BuildFullMarkdown(
         OneNoteHierarchyInfo info,
         string bodyMd,
-        string xml,
         OneNoteConfig cfg)
     {
         var sb = new StringBuilder();
-        var now = DateTimeOffset.Now;
-        var version = typeof(OneNoteAppReader).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-        var attachments = OneNotePageXmlToMarkdown.ExtractInsertedFileNames(xml);
-        var hasHierarchy = ShouldIncludeSection(cfg) || ShouldIncludeNotebook(cfg);
 
-        // YAML-Frontmatter
-        sb.AppendLine("---");
-        sb.AppendLine($"timestamp: {now:O}");
-        sb.AppendLine($"kind: \"onenote-page\"");
-        sb.AppendLine($"pageId: {YamlScalar.Quote(info.PageId)}");
-        sb.AppendLine($"pageTitle: {YamlScalar.Quote(info.PageTitle)}");
-
-        if (ShouldIncludeSection(cfg))
-        {
-            sb.AppendLine($"section: {YamlScalar.Quote(info.SectionTitle)}");
-            sb.AppendLine($"sectionId: {YamlScalar.Quote(info.SectionId)}");
-        }
-        if (ShouldIncludeNotebook(cfg))
-        {
-            sb.AppendLine($"notebook: {YamlScalar.Quote(info.NotebookTitle)}");
-            sb.AppendLine($"notebookId: {YamlScalar.Quote(info.NotebookId)}");
-        }
-
-        if (info.LastModified != DateTime.MinValue)
-        {
-            sb.AppendLine($"lastModified: {info.LastModified:O}");
-        }
-
-        sb.AppendLine($"strategy: {YamlScalar.Quote(cfg.ActivePageStrategy)}");
-        sb.AppendLine($"includeImages: {(cfg.IncludeImages ? "true" : "false")}");
-        sb.AppendLine($"includeTags: {(cfg.IncludeTags ? "true" : "false")}");
-        if (attachments.Count > 0)
-        {
-            sb.AppendLine($"attachments: {YamlScalar.Quote(string.Join(", ", attachments))}");
-        }
-        sb.AppendLine($"source: \"onenote-com\"");
-        sb.AppendLine($"reader: \"AiRecall.AppReader.OneNote\"");
-        sb.AppendLine($"readerVersion: \"{version}\"");
-        sb.AppendLine("---");
-
-        // Hierarchy-Header (siehe Spec 0010 Output-Schema)
+        // Hierarchy-Header (siehe Spec 0010 Output-Schema) — das
+        // YAML-Frontmatter schreibt zentral CaptureWriter.
         sb.AppendLine();
         sb.AppendLine($"# {info.PageTitle}");
         sb.AppendLine();
-        sb.AppendLine("*Source: OneNote (COM + Active Page)*  ");
-        sb.AppendLine($"*Strategy: {cfg.ActivePageStrategy}*  ");
 
-        if (hasHierarchy)
+        // Hierarchy-Tiefe wie im Frontmatter (PageOnly / PageAndSection /
+        // PageAndSectionAndNotebook) — Body und Attribute sind konsistent.
+        if (ShouldIncludeNotebook(cfg) && !string.IsNullOrEmpty(info.NotebookTitle))
         {
-            if (!string.IsNullOrEmpty(info.NotebookTitle))
+            sb.Append("*Notebook: ").Append(info.NotebookTitle.ReplaceLineEndings(" "));
+            if (!string.IsNullOrEmpty(info.NotebookId))
             {
-                sb.Append("*Notebook: ").Append(info.NotebookTitle.ReplaceLineEndings(" "));
-                if (!string.IsNullOrEmpty(info.NotebookId))
-                {
-                    sb.Append(" (").Append(info.NotebookId.ReplaceLineEndings(" ")).Append(')');
-                }
-                sb.AppendLine("*  ");
+                sb.Append(" (").Append(info.NotebookId.ReplaceLineEndings(" ")).Append(')');
             }
-            if (!string.IsNullOrEmpty(info.SectionTitle))
+            sb.AppendLine("*  ");
+        }
+        if (ShouldIncludeSection(cfg) && !string.IsNullOrEmpty(info.SectionTitle))
+        {
+            sb.Append("*Section: ").Append(info.SectionTitle.ReplaceLineEndings(" "));
+            if (!string.IsNullOrEmpty(info.SectionId))
             {
-                sb.Append("*Section: ").Append(info.SectionTitle.ReplaceLineEndings(" "));
-                if (!string.IsNullOrEmpty(info.SectionId))
-                {
-                    sb.Append(" (").Append(info.SectionId.ReplaceLineEndings(" ")).Append(')');
-                }
-                sb.AppendLine("*  ");
+                sb.Append(" (").Append(info.SectionId.ReplaceLineEndings(" ")).Append(')');
             }
+            sb.AppendLine("*  ");
         }
 
         if (info.LastModified != DateTime.MinValue)
@@ -285,10 +226,35 @@ public sealed class OneNoteAppReader : AppReaderBase
         }
 
         sb.AppendLine();
-        sb.AppendLine("---");
-        sb.AppendLine();
         sb.AppendLine(string.IsNullOrWhiteSpace(bodyMd) ? "_(empty page)_" : bodyMd);
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Attribut-Vertrag des OneNote-Readers: nur Identifier und Felder, die
+    /// fuer die spaetere menschliche Durchsicht sinnvoll sind. Attachments sind
+    /// Review-Info und werden zentral ins Frontmatter geschrieben.
+    /// </summary>
+    internal static Dictionary<string, string> BuildExtra(OneNoteHierarchyInfo info, string xml)
+    {
+        var extra = new Dictionary<string, string>
+        {
+            ["pageId"] = info.PageId,
+            ["pageTitle"] = info.PageTitle ?? string.Empty,
+            ["section"] = info.SectionTitle ?? string.Empty,
+            ["notebook"] = info.NotebookTitle ?? string.Empty,
+            ["lastModified"] = info.LastModified == DateTime.MinValue
+                ? string.Empty
+                : info.LastModified.ToString("O"),
+        };
+
+        var attachments = OneNotePageXmlToMarkdown.ExtractInsertedFileNames(xml);
+        if (attachments.Count > 0)
+        {
+            extra["attachments"] = string.Join(", ", attachments);
+        }
+
+        return extra;
     }
 
     /// <summary>
@@ -298,17 +264,8 @@ public sealed class OneNoteAppReader : AppReaderBase
     /// </summary>
     private AppReaderResult BuildFallbackResult(OneNoteHierarchyInfo info, OneNoteConfig cfg, string hint)
     {
-        var md = BuildFullMarkdown(info, $"_{hint}_", string.Empty, cfg);
-        var extra = new Dictionary<string, string>
-        {
-            ["pageId"] = info.PageId,
-            ["pageIdShort"] = info.PageIdShort,
-            ["pageTitle"] = info.PageTitle ?? string.Empty,
-            ["section"] = info.SectionTitle ?? string.Empty,
-            ["notebook"] = info.NotebookTitle ?? string.Empty,
-            ["source"] = "onenote-com-fallback",
-            ["strategy"] = cfg.ActivePageStrategy,
-        };
+        var md = BuildFullMarkdown(info, $"_{hint}_", cfg);
+        var extra = BuildExtra(info, string.Empty);
         return new AppReaderResult(
             ContentMarkdown: md,
             ContextLabel: string.IsNullOrWhiteSpace(info.PageTitle) ? info.PageIdShort : info.PageTitle,

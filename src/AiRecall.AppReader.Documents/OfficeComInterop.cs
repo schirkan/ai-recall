@@ -139,7 +139,7 @@ internal static class OfficeComInterop
                 }
                 finally { Marshal.ReleaseComObject(wb); }
             }
-            finally { Marshal.ReleaseComObject(app); }
+            finally { if (app is not null) Marshal.ReleaseComObject(app); }
         }
         catch (Exception ex)
         {
@@ -177,7 +177,8 @@ internal static class OfficeComInterop
                     if (slides == null) return info;
                     try
                     {
-                        var count = (int)slides.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, slides, null);
+                        var countValue = slides.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, slides, null);
+                        if (countValue is not int count) return info;
                         var sb = new StringBuilder();
                         for (int i = 1; i <= count; i++)
                         {
@@ -189,7 +190,8 @@ internal static class OfficeComInterop
                                 if (shapes == null) continue;
                                 try
                                 {
-                                    var shapeCount = (int)shapes.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, shapes, null);
+                                    var shapeCountValue = shapes.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, shapes, null);
+                                    if (shapeCountValue is not int shapeCount) return info;
                                     sb.AppendLine($"### Slide {i}");
                                     bool anyText = false;
                                     for (int s = 1; s <= shapeCount; s++)
@@ -199,8 +201,8 @@ internal static class OfficeComInterop
                                         try
                                         {
                                             // Hat die Shape eine TextFrame?
-                                            var hasTF = (bool)shape.GetType().InvokeMember("HasTextFrame", BindingFlags.GetProperty, null, shape, null);
-                                            if (!hasTF) continue;
+                                            var hasTFValue = shape.GetType().InvokeMember("HasTextFrame", BindingFlags.GetProperty, null, shape, null);
+                                            if (hasTFValue is not bool hasTF || !hasTF) continue;
                                             var tf = shape.GetType().InvokeMember("TextFrame", BindingFlags.GetProperty, null, shape, null);
                                             if (tf == null) continue;
                                             try
@@ -209,7 +211,7 @@ internal static class OfficeComInterop
                                                 if (tr == null) continue;
                                                 try
                                                 {
-                                                    var text = (string)tr.GetType().InvokeMember("Text", BindingFlags.GetProperty, null, tr, null);
+                                                    var text = tr.GetType().InvokeMember("Text", BindingFlags.GetProperty, null, tr, null) as string ?? string.Empty;
                                                     if (!string.IsNullOrWhiteSpace(text))
                                                     {
                                                         sb.AppendLine(text.TrimEnd());
@@ -236,7 +238,7 @@ internal static class OfficeComInterop
                 }
                 finally { Marshal.ReleaseComObject(pres); }
             }
-            finally { Marshal.ReleaseComObject(app); }
+            finally { if (app is not null) Marshal.ReleaseComObject(app); }
         }
         catch (Exception ex)
         {
@@ -268,7 +270,7 @@ internal static class OfficeComInterop
                 if (doc == null) return null;
                 try
                 {
-                    var fullPath = (string)doc.GetType().InvokeMember("FullName", BindingFlags.GetProperty, null, doc, null);
+                    var fullPath = doc.GetType().InvokeMember("FullName", BindingFlags.GetProperty, null, doc, null) as string;
                     if (string.IsNullOrEmpty(fullPath)) return null;
 
                     // Filename-Match (internal static, separat unit-testbar)

@@ -113,8 +113,7 @@ public class ExcelAppReaderTests
         Assert.NotNull(result);
         Assert.Equal("spreadsheet", result!.ContextKind);
         Assert.Equal("Budget.xlsx", result.ContextLabel);
-        Assert.Equal("title-uia", result.Extra!["source"]);
-        Assert.False(result.Extra.ContainsKey("filePath"));
+        Assert.False(result.Extra!.ContainsKey("filePath"));
     }
 
     [Fact]

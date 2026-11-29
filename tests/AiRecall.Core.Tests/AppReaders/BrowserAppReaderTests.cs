@@ -58,7 +58,7 @@ public class BrowserAppReaderTests
         // UIA auf IntPtr.Zero liefert kein Address-Bar → URL bleibt leer
         Assert.True(string.IsNullOrEmpty(result.Extra!["url"]));
         // Weder CDP (kein Browser auf Port 9222) noch UIA-Data (Stub-Hwnd) → "none"
-        Assert.Equal("none", result.Extra["contentSource"]);
+        Assert.Contains("**Content source:** none", result.ContentMarkdown);
     }
 
     [Fact]
@@ -71,7 +71,6 @@ public class BrowserAppReaderTests
         var result = reader.Read(win, Ctx());
 
         Assert.NotNull(result);
-        Assert.Equal("none", result!.Extra!["contentSource"]);
         // Markdown enthält Source-Hinweis
         Assert.Contains("**Content source:** none", result.ContentMarkdown);
     }
@@ -157,7 +156,7 @@ public class BrowserAppReaderTests
         var result = reader.Read(Win("msedge", "Sample - Microsoft Edge"), ctx);
 
         Assert.NotNull(result);
-        Assert.Equal("none", result!.Extra!["contentSource"]);
+        Assert.Contains("**Content source:** none", result.ContentMarkdown);
     }
 
     [Fact]
@@ -177,7 +176,7 @@ public class BrowserAppReaderTests
         sw.Stop();
 
         Assert.NotNull(result);
-        Assert.Equal("none", result!.Extra!["contentSource"]);
+        Assert.Contains("**Content source:** none", result.ContentMarkdown);
         // Bei 100 ms Timeout kann der Aufruf minimal länger sein (Connect-Retry),
         // aber sicher unter 2 s (Sandbox-Test).
         Assert.True(sw.ElapsedMilliseconds < 2000, $"CDP call took too long: {sw.ElapsedMilliseconds} ms");
@@ -437,7 +436,7 @@ public class BrowserAppReaderTests
         var result = reader.Read(Win("chrome", "Anything - Google Chrome"), ctx);
 
         Assert.NotNull(result);
-        Assert.Equal("none", result!.Extra!["contentSource"]);
+        Assert.Contains("**Content source:** none", result.ContentMarkdown);
         Assert.True(
             sink.Contains("falling back to UIA") || sink.Contains("CDP returned"),
             "Expected a diagnostic log explaining the CDP fallback path");

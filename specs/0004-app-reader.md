@@ -145,6 +145,11 @@ mit Subject, From, To, Date, Body.
 
 ### Persistenz-Schema
 
+> **Überholt durch [Spec 0019](0019-unified-persistence-schema.md).** Der Mail-Log
+> nutzt heute das zentrale Schema aller Reader — kein eigenes
+> `outlook-mail/`-Verzeichnis, kein reader-eigenes Frontmatter. Die Beschreibung
+> unten zeigt den damaligen Stand.
+
 Pro Mail eine MD-Datei unter:
 
 ```
@@ -521,6 +526,12 @@ mit YAML-Frontmatter: `timestamp`, `kind=mail`, `direction` (`in`/`out`),
 `entryId`, `subject`, `from`, `folder`, `date`, `unread`,
 `autoRuleSuspect`, `source=outlook-com`, `reader`, `readerVersion`.
 
+**Aktueller Stand (Spec 0019):** zentrales Schema
+`capture/<yyyy-MM-dd>/<source>/<base><suffix>.md` mit zentralem Frontmatter.
+Persistiert werden nur Identifier und Review-Infos (`entryId`, `from`,
+`subject`, `folder`, `receivedTime`, `unread`, `direction`); technische Felder
+wie `source=outlook-com` werden nicht mehr geschrieben.
+
 ### Tests
 
 - 109 neue Tests (419 → **525 grün**):
@@ -690,6 +701,9 @@ Felder:
   entfernen (kein Markdown-Image, da Mails oft Tracking-Pixel haben).
 
 ### Persistenz-Schema
+
+> **Überholt durch [Spec 0019](0019-unified-persistence-schema.md)** — der Mail-Log
+> nutzt heute `capture/<yyyy-MM-dd>/<source>/<base>.mail.md` im zentralen Schema.
 
 Pro Mail eine MD-Datei unter:
 

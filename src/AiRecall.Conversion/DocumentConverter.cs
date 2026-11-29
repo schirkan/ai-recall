@@ -123,7 +123,10 @@ public static class DocumentConverter
 
         var sharedStrings = workbookPart.SharedStringTablePart?.SharedStringTable;
 
-        foreach (var sheet in workbookPart!.Workbook.Sheets!.OfType<Sheet>())
+        var sheets = workbookPart.Workbook?.Sheets;
+        if (sheets == null) return null;
+
+        foreach (var sheet in sheets.OfType<Sheet>())
         {
             sb.AppendLine($"## {sheet.Name?.Value ?? "(unnamed)"}");
             sb.AppendLine();

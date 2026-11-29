@@ -88,7 +88,6 @@ public sealed class NotepadAppReader : AppReaderBase
                 {
                     ["fileName"] = fileName,
                     ["isUntitled"] = isUntitled.ToString(),
-                    ["lineCount"] = lineCount.ToString()
                 });
         }
         catch (Exception ex)

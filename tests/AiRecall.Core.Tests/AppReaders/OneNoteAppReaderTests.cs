@@ -130,7 +130,7 @@ public class OneNoteAppReaderTests : IDisposable
     }
 
     // ============================================================================
-    // Internal Builder — BuildFullMarkdown
+    // Internal Builder — BuildFullMarkdown (Body)
     // ============================================================================
 
     [Fact]
@@ -140,14 +140,14 @@ public class OneNoteAppReaderTests : IDisposable
         var info = MakeHierarchy();
         var cfg = new OneNoteConfig { HierarchyDepth = "PageAndSection" };
 
-        var md = reader.BuildFullMarkdown(info, "Body-Inhalt", "<root/>", cfg);
+        var md = reader.BuildFullMarkdown(info, "Body-Inhalt", cfg);
 
-        Assert.Contains("kind: \"onenote-page\"", md);
-        Assert.Contains("pageId: \"PG-1\"", md);
-        Assert.Contains("section: \"My Section\"", md);
-        Assert.Contains("sectionId: \"SEC-1\"", md);
-        Assert.DoesNotContain("notebook:", md);   // PageAndSectionAndNotebook = no notebook here
+        // Der Reader liefert nur den Body — das Frontmatter schreibt CaptureWriter.
+        Assert.Contains("# Test Page", md);
+        Assert.Contains("*Section: My Section (SEC-1)*", md);
+        Assert.DoesNotContain("*Notebook:", md);   // PageAndSection = kein Notebook
         Assert.Contains("Body-Inhalt", md);
+        Assert.DoesNotContain("---", md);
     }
 
     [Fact]
@@ -157,12 +157,10 @@ public class OneNoteAppReaderTests : IDisposable
         var info = MakeHierarchy();
         var cfg = new OneNoteConfig { HierarchyDepth = "PageOnly" };
 
-        var md = reader.BuildFullMarkdown(info, "Body", "<root/>", cfg);
+        var md = reader.BuildFullMarkdown(info, "Body", cfg);
 
-        Assert.Contains("pageId: \"PG-1\"", md);
-        Assert.DoesNotContain("section:", md);
-        Assert.DoesNotContain("notebook:", md);
-        Assert.DoesNotContain("notebookId:", md);
+        Assert.DoesNotContain("Section:", md);
+        Assert.DoesNotContain("Notebook:", md);
     }
 
     [Fact]
@@ -172,11 +170,10 @@ public class OneNoteAppReaderTests : IDisposable
         var info = MakeHierarchy();
         var cfg = new OneNoteConfig { HierarchyDepth = "PageAndSectionAndNotebook" };
 
-        var md = reader.BuildFullMarkdown(info, "Body", "<root/>", cfg);
+        var md = reader.BuildFullMarkdown(info, "Body", cfg);
 
-        Assert.Contains("section: \"My Section\"", md);
-        Assert.Contains("notebook: \"My Notebook\"", md);
-        Assert.Contains("notebookId: \"NB-1\"", md);
+        Assert.Contains("*Section: My Section (SEC-1)*", md);
+        Assert.Contains("*Notebook: My Notebook (NB-1)*", md);
     }
 
     [Fact]
@@ -186,7 +183,7 @@ public class OneNoteAppReaderTests : IDisposable
         var info = MakeHierarchy();
         var cfg = new OneNoteConfig();
 
-        var md = reader.BuildFullMarkdown(info, "", "<root/>", cfg);
+        var md = reader.BuildFullMarkdown(info, "", cfg);
 
         Assert.Contains("_(empty page)_", md);
     }
@@ -204,9 +201,16 @@ public class OneNoteAppReaderTests : IDisposable
             </one:Page>
             """;
 
-        var md = reader.BuildFullMarkdown(info, "Body", xmlWithFile, cfg);
+        var md = reader.BuildFullMarkdown(info, "Body", cfg);
 
-        Assert.Contains("attachments: \"report.pdf\"", md);
+        // Attachments sind ein Attribut (Review-Info) und stehen im
+        // zentralen Frontmatter, nicht mehr im Reader-Body.
+        Assert.DoesNotContain("attachments:", md);
+        Assert.Contains("Body", md);
+
+        var extra = OneNoteAppReader.BuildExtra(info, xmlWithFile);
+
+        Assert.Equal("report.pdf", extra["attachments"]);
     }
 
     private static OneNoteHierarchyInfo MakeHierarchy() =>

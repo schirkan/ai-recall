@@ -173,8 +173,7 @@ public class WordAppReaderTests
         Assert.Equal("document", result!.ContextKind);
         Assert.Equal("ProjectPlan.docx", result.ContextLabel);
         // Fallback-Pfad in Sandbox: source = "title-uia", kein filePath
-        Assert.Equal("title-uia", result.Extra!["source"]);
-        Assert.False(result.Extra.ContainsKey("filePath"));
+        Assert.False(result.Extra!.ContainsKey("filePath"));
         // UIA liefert in Sandbox null (IntPtr.Zero) → kein uiaContent
         Assert.False(result.Extra.ContainsKey("uiaContent"));
     }

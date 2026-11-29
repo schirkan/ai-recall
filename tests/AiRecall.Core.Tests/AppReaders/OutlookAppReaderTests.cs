@@ -148,9 +148,7 @@ public class OutlookAppReaderTests : IDisposable
         Assert.Equal("Outlook (COM + Mail-Log) (title)", result!.ReaderName);
         Assert.Equal("alice@example.com", result.ContextLabel);
         Assert.NotNull(result.Extra);
-        Assert.Equal("FolderView", result.Extra!["titleKind"]);
-        Assert.Equal("Inbox", result.Extra["folder"]);
-        Assert.Equal("title-fallback", result.Extra["source"]);
+        Assert.Equal("Inbox", result.Extra!["folder"]);
     }
 
     [Fact]
@@ -164,8 +162,6 @@ public class OutlookAppReaderTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal("RE: Angebot Q3", result!.ContextLabel);
-        Assert.Equal("InspectorSubject", result.Extra!["titleKind"]);
-        Assert.Equal("title-fallback", result.Extra["source"]);
     }
 
     [Fact]
@@ -179,7 +175,7 @@ public class OutlookAppReaderTests : IDisposable
 
         // Sollte nicht null sein (Fallback-Path nimmt Unknown-Title), nicht crashen.
         Assert.NotNull(result);
-        Assert.Contains("Unknown", result!.Extra!["titleKind"]);
+        Assert.NotNull(result!.Extra);
     }
 
     // ============================================================

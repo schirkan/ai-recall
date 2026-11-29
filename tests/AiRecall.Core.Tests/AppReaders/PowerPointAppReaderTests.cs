@@ -113,8 +113,7 @@ public class PowerPointAppReaderTests
         Assert.NotNull(result);
         Assert.Equal("presentation", result!.ContextKind);
         Assert.Equal("Q3-Review.pptx", result.ContextLabel);
-        Assert.Equal("title-uia", result.Extra!["source"]);
-        Assert.False(result.Extra.ContainsKey("filePath"));
+        Assert.False(result.Extra!.ContainsKey("filePath"));
     }
 
     [Fact]

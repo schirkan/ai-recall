@@ -11,7 +11,7 @@ AI Recall ist ein Windows-Tool für Menschen, die Bildschirmarbeit in Browsern u
 3. Beim ersten Start die Einstellungen prüfen, besonders den Speicherordner und die Ausschlussregeln. Wenn du OCR nutzen möchtest, kannst du fehlende Tesseract-Sprachdaten über den angebotenen Dialog herunterladen.
 4. Im Windows-Infobereich das AI-Recall-Menü öffnen und **Start Recording** wählen. Zu einem unkritischen Fenster wechseln, etwa Notepad mit dem Text `Hallo AI Recall`, und danach **Stop Recording** wählen.
 
-Im konfigurierten Capture-Ordner findest du nach einer erfolgreichen Aufnahme ein PNG und eine Markdown-Datei mit Fenstermetadaten. Standardmäßig liegt der Ordner `capture` neben der Tray-EXE. Je nach Anwendung und Einstellungen kommt extrahierter Text hinzu.
+Im konfigurierten Capture-Ordner findest du nach einer erfolgreichen Aufnahme ein PNG und eine Markdown-Datei mit Fenstermetadaten. Standardmäßig liegt der Ordner `capture` neben der Tray-EXE. Je nach Anwendung und Einstellungen kommt extrahierter Text hinzu. Aufnahmen und Reader-Dokumente teilen sich dasselbe Ordnerschema (`capture/<Datum>/<Quelle>/<Zeitstempel>…`) und dieselbe Kopfzeile aus Metadaten. [Einheitliches Dateischema](./specs/0019-unified-persistence-schema.md)
 
 ## Was AI Recall erfasst
 

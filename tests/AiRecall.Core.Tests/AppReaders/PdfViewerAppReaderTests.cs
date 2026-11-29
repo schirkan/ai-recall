@@ -134,8 +134,7 @@ public class PdfViewerAppReaderTests
         Assert.Equal("pdf", result!.ContextKind);
         Assert.Equal("report.pdf", result.ContextLabel);
         Assert.Contains("report.pdf", result.ContentMarkdown);
-        Assert.Equal("True", result.Extra!["hasFullPath"]);
-        Assert.Equal(@"C:\Users\Martin\report.pdf", result.Extra["filePath"]);
+        Assert.Equal(@"C:\Users\Martin\report.pdf", result.Extra!["filePath"]);
     }
 
     [Fact]
@@ -146,8 +145,7 @@ public class PdfViewerAppReaderTests
 
         Assert.NotNull(result);
         Assert.Equal("report.pdf", result!.ContextLabel);
-        Assert.Equal("False", result.Extra!["hasFullPath"]);
-        Assert.Equal(string.Empty, result.Extra["filePath"]);
+        Assert.Equal(string.Empty, result.Extra!["filePath"]);
     }
 
     [Fact]

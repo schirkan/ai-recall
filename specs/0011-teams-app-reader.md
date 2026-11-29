@@ -193,9 +193,14 @@ public sealed class TeamsAppReader : AppReaderBase
 4. UIA-Pfad: `TeamsUiaReader.TryGetActiveChat(window, ...)`
 5. `SkipChatPatterns`-Filter (case-insensitive Substring gegen Chat-Title)
 6. `IncludeSenderPatterns`-Filter (leer = alle Sender; sonst whitelist)
-7. `BuildFullMarkdown(info, body, senderList, cfg)` → YAML-Frontmatter + Header + Body
+7. `BuildFullMarkdown(info, body)` → Header + Body ohne Frontmatter — das schreibt zentral `CaptureWriter` (Spec 0019)
 
 ## Persistenz-Schema
+
+> **Überholt durch [Spec 0019](0019-unified-persistence-schema.md).** Es gibt kein
+> eigenes `ms-teams/`-Verzeichnis und kein reader-eigenes Frontmatter mehr —
+> der Teams-Reader liefert nur Body und Attribute, das Frontmatter schreibt
+> zentral der `CaptureWriter`. Die Beschreibung unten zeigt den damaligen Stand.
 
 ```
 capture/<yyyy-MM-dd>/ms-teams/<HHmmss>-<chatIdShort>.md
@@ -221,6 +226,12 @@ capturedAt: "2026-07-05T19:34:12Z"
 reader: "AiRecall.AppReader.Teams"
 readerVersion: "0.1.0"
 ```
+
+**Aktueller Stand (Spec 0019):** zentrales Schema
+`capture/<yyyy-MM-dd>/<source>/<base>.content.md` mit zentralem Frontmatter.
+Persistiert werden `chatId`, `chatTitle`, `chatType`, `isMeeting` und `senders`;
+die technischen Felder `source`, `strategy`, `senderCount`, `messageCount`,
+`isSelfIncluded` und `capturedAt` werden nicht geschrieben.
 
 ## Tests (~50 neue)
 

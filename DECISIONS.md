@@ -5,6 +5,18 @@ Bedarf von PROJECT.md oder specs/*.md geladen.
 
 ---
 
+## 2026-11-29 — Einheitliches Capture-Persistenz-Schema (Spec 0019)
+
+- **Ein Pfadschema:** Alle Reader schreiben nach `{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`. Die reader-spezifischen Verzeichnisse (`outlook-mail/`, `onenote/`, `ms-teams/`) entfallen. Der zentrale Writer ist `CaptureWriter.WriteReaderDocument` bzw. `CaptureWriter.WriteContent`.
+- **Ein Frontmatter:** Reader liefern nur Markdown-Body plus Attribute; Pfad, Frontmatter und Escaping liegen zentral in `CaptureWriter` bzw. `YamlScalar`. Teams, OneNote und Outlook bauen kein eigenes Frontmatter mehr — damit gibt es pro Datei genau einen YAML-Block.
+- **Kuratierte Attribute:** Persistiert werden nur Identifier (`url`, `path`, `filePath`, `entryId`, `pageId`, `chatId`) und Review-Infos (`subject`, `from`, `folder`, `unread`, `direction`, `pageTitle`, `notebook`, `section`, `lastModified`, `attachments`, `chatTitle`, `chatType`, `isMeeting`, `senders`). Rein technische Felder (`source`, `strategy`, `contentSource`, `hasContent`, `includeTags`, `senderCount`, ...) werden nicht geschrieben. Die Allowlist liegt in `CaptureAttributes`.
+- **Transport-Felder:** `uiaContent` wird waehrend der Konvertierung transportiert und nach erfolgreicher Konvertierung aus dem Frontmatter entfernt; der Inhalt steht dann im Markdown-Body.
+- **Reader-Vertrag:** `AppReaderResult.Extra` unterscheidet persistierte Attribute und Pipeline-Transport-Felder; technische Felder gehoeren in die interne Reader-Logik, nicht in `Extra`.
+
+Details: [Spec 0019](specs/0019-unified-persistence-schema.md).
+
+---
+
 ## 2026-11-21 — Single-EXE-Release Windows x64
 
 WinForms lehnt IL-Linker-Trimming mit `NETSDK1175` ab. Das Release verwendet daher die installierte .NET 10 Desktop Runtime und entfernt stattdessen x86-Tesseract-DLLs und PDBs vor dem Bündeln. Die EXE extrahiert ihre verwalteten und nativen Abhängigkeiten, damit die App-Reader-Discovery und Tesseract erhalten bleiben. Relative Nutzerdaten bleiben außerhalb des Extraktionscaches. Der Tag-Workflow prüft die EXE ohne Aufnahmen oder Cloud-Zugriffe, bevor er das ZIP veröffentlicht.

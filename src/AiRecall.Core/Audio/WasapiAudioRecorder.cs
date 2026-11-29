@@ -21,7 +21,7 @@ public sealed class WasapiAudioRecorder : IAudioRecorder
     }
 
     public WasapiAudioRecorder(MMDevice device, AudioFormat format, bool loopback)
-        : this(() => loopback ? new WasapiLoopbackCapture(device) : new WasapiCapture(device), format)
+        : this(() => WasapiRecorderAdapter.Create(device, loopback, ToWaveFormat(format)), format)
     {
         _device = device ?? throw new ArgumentNullException(nameof(device));
     }
@@ -54,6 +54,9 @@ public sealed class WasapiAudioRecorder : IAudioRecorder
                 // Shared-mode WASAPI (including loopback) enables AutoConvertPcm
                 // in NAudio. Set the stream format, not just the WAV header.
                 var pcm = new WaveFormat(Format.SampleRate, Format.BitsPerSample, Format.Channels);
+                // Der NAudio-3.x-Adapter hat das Format schon ueber WithFormat()
+                // gesetzt; der Setzer ist dort ein No-op. Die Pruefung bleibt,
+                // damit ein abweichendes Geraeteformat sichtbar wird.
                 _capture.WaveFormat = pcm;
                 var actual = _capture.WaveFormat;
                 if (!pcm.Equals(actual))
@@ -101,6 +104,9 @@ public sealed class WasapiAudioRecorder : IAudioRecorder
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e) =>
         _writer!.Write(e.Buffer, 0, e.BytesRecorded);
+
+    private static WaveFormat ToWaveFormat(AudioFormat format) =>
+        new WaveFormat(format.SampleRate, format.BitsPerSample, format.Channels);
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e) =>
         _recordingStopped!.TrySetResult(e.Exception);
