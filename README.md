@@ -26,8 +26,20 @@ Screenshots, Markdown und WAV-Dateien werden lokal gespeichert. Audioaufnahme un
 - **Ausschlüsse:** `screenRecorder.ignoreApps`, `screenRecorder.ignoreWindowTitles` und `screenRecorder.ignoreUrls`. URL-Regeln greifen nur, wenn ein Reader die URL ermitteln kann. Prüfe die Regeln vor der Aufnahme sensibler Inhalte und kläre bei Meetings, ob du aufnehmen darfst.
 - **Speicherort:** `capture.rootPath` für Fensteraufnahmen, `audio.storageRoot` für Audio. Einstellungen der Tray-App liegen in `%APPDATA%\AiRecall\config.json`.
 - **Teams und Cloud:** Manuelles Audio benötigt `audio.enabled`. Automatische Teams-Aufnahmen benötigen zusätzlich `appReader.teams.enabled` und `appReader.teams.autoRecordMeetings`. Cloud-Transkription hat mit `transcription.enabled` einen separaten Schalter.
+- **Einstellungsdialog:** Der Dialog zeigt alle Bereiche, darunter `Audio`, `Transcription` und `App`. Jeder App-Reader bringt seine eigenen Einstellungen und seine eigene Oberfläche mit; die Werte liegen zusammen mit allen übrigen Einstellungen in derselben Datei `%APPDATA%\AiRecall\config.json`.
 
 [Tray-Einstellungen](./specs/0009-settings-dialog.md) · [OCR-Erststart](./specs/0012-tessdata-first-run.md) · [CLI-Beispielkonfiguration](./src/AiRecall.Cli/default-config.json)
+
+## Einstellungen und Plugins
+
+Die Einstellungen liegen in **einer** Datei: `%APPDATA%\AiRecall\config.json`. Der Kern kennt die Einstellungen der Reader-Plugins nicht, die Plugins bringen sie selbst mit:
+
+- Jeder Reader meldet seine Einstellungen über das Plugin-Interface an. Die Definition der Felder liegt in der jeweiligen Plugin-Datei, zum Beispiel `TeamsConfig` im Teams-Plugin.
+- Der Dialog holt sich diese Abschnitte beim Öffnen aus dem Plugin und zeigt sie unter `App Reader`. Ein Plugin kann eine eigene Oberfläche für seine Einstellungen mitbringen; sonst erzeugt der Dialog ein Formular aus den Feldern.
+- Die Werte bleiben unter `appReader.<plugin>` in derselben Config-Datei. Eine bestehende Konfiguration wird ohne Migration weiterverwendet, und beim Speichern bleiben unbekannte Felder erhalten.
+- Auswahlfelder mit fester Auswahl (etwa `preferredStrategy oder `hierarchyDepth`) sind echte Auswahllisten; ungültige Werte lassen sich nicht mehr eintippen.
+
+Mehr dazu in [Spec 0020](./specs/0020-plugin-settings-and-ui.md).
 
 ## Aus Quellcode bauen und testen
 

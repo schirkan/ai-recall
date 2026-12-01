@@ -5,6 +5,18 @@ Bedarf von PROJECT.md oder specs/*.md geladen.
 
 ---
 
+## 2026-12-01 — Plugin-eigene Settings und Settings-UI (Spec 0020)
+
+- **Settings-Klassen liegen im Plugin:** `OutlookConfig`, `BrowserConfig`, `CdpConfig`, `MarkdownSettings`, `NotepadConfig`, `DocumentsConfig`, `PdfConfig`, `OneNoteConfig`, `TeamsConfig` und `HtmlToMarkdownOptions` sind aus `AiRecall.Core` in die jeweilige Plugin-DLL verschoben. Der Core definiert keine plugin-spezifischen Settings-Klassen mehr; ein neues Plugin braucht keine Core-Aenderung.
+- **Vertrag im Plugin-Interface:** `IAppReader.Settings` liefert optional einen `IAppReaderSettingsProvider` (Key, Display-Name, Typ, lebende Instanz, `LoadSettings`/`SaveSettings`). `AppReaderBase<TConfig>` implementiert das generisch.
+- **Eine Datei bleibt:** Die Plugin-Settings liegen weiterhin in `%APPDATA%/AiRecall/config.json` unter `appReader.<key>`. `AppReaderConfig.PluginSettings` (`[JsonExtensionData]`) haelt die Teilbaeume typfrei — bestehende Config-Dateien laden ohne Migration.
+- **Plugin-UI:** `IAppReaderSettingsPanelProvider` erlaubt jedem Plugin ein eigenes Settings-Formular. Ohne eigenes Formular greift der generische `SettingsPanelBuilder` (liegt im Plugin-SDK `AiRecall.AppReader.Base`, damit Core und Plugins dieselbe UI-Basis nutzen).
+- **Trigger kennt keine Teams-Klassen mehr:** `MeetingPresenceSnapshot` liegt jetzt im Plattform-Contract, `IMeetingPresenceSource` beschreibt die Meeting-Faehigkeit, und das Teams-Plugin implementiert sie. `AiRecall.Trigger` hat keine Projekt-Referenz auf `AiRecall.AppReader.Teams` mehr.
+- **Enum-Settings:** `TeamsConfig.PreferredStrategy`, `OneNoteConfig.HierarchyDepth` und `OneNoteConfig.ActivePageStrategy` sind echte Enums (ComboBox im Dialog). JSON camelCase beim Schreiben, case-insensitiv beim Lesen — Bestandswerte ("Auto", "PageAndSection") bleiben lesbar.
+- **Dialog vollstaendig:** `Audio`, `Transcription` und `App` waren nicht sichtbar — jetzt sind alle Top-Level-Sektionen im Tree, Plugin-Sektionen kommen aus dem Registry.
+
+---
+
 ## 2026-11-29 — Einheitliches Capture-Persistenz-Schema (Spec 0019)
 
 - **Ein Pfadschema:** Alle Reader schreiben nach `{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`. Die reader-spezifischen Verzeichnisse (`outlook-mail/`, `onenote/`, `ms-teams/`) entfallen. Der zentrale Writer ist `CaptureWriter.WriteReaderDocument` bzw. `CaptureWriter.WriteContent`.

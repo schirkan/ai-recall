@@ -13,6 +13,8 @@
 
 ## Aktueller Status
 
+**2026-12-01 (Plugin-eigene Settings und Settings-UI — Spec 0020):** Die Settings-Klassen der App-Reader (`OutlookConfig`, `BrowserConfig`, `CdpConfig`, `MarkdownSettings`, `NotepadConfig`, `DocumentsConfig`, `PdfConfig`, `OneNoteConfig`, `TeamsConfig`, `HtmlToMarkdownOptions`) liegen jetzt ausschliesslich in den jeweiligen Plugin-DLLs; der Core definiert keine plugin-spezifischen Settings-Klassen mehr. `IAppReader.Settings` liefert optional einen `IAppReaderSettingsProvider` (Key, Display-Name, Typ, lebende Instanz, `LoadSettings`/`SaveSettings`), `IAppReaderSettingsPanelProvider` erlaubt jedem Plugin ein eigenes Settings-Formular. Die Persistenz bleibt bei EINER Datei (`%APPDATA%/AiRecall/config.json`); `AppReaderConfig.PluginSettings` (`[JsonExtensionData]`) haelt die Teilbaeume typfrei, bestehende Config-Dateien laden ohne Migration. Der Dialog zeigt jetzt auch `Audio`, `Transcription` und `App`. `MeetingPresenceSnapshot` und `IMeetingPresenceSource` liegen im Plattform-Contract, `AiRecall.Trigger` hat keine Projekt-Referenz auf das Teams-Plugin mehr. `preferredStrategy`, `hierarchyDepth` und `activePageStrategy` sind echte Enums. Siehe `specs/0020-plugin-settings-and-ui.md`.
+
 **2026-11-29 (Einheitliches Persistenz-Schema — Spec 0019):** Die App-Reader schreiben in **ein** Pfadschema (`{root}/{yyyy-MM-dd}/{source}/{base}{suffix}.md`) und **ein** Frontmatter-Template (`CaptureWriter` + `YamlScalar`). Die reader-spezifischen Verzeichnisse `outlook-mail/`, `onenote/` und `ms-teams/` sowie das eigene Frontmatter von Teams, OneNote und Outlook sind entfernt. Persistiert werden nur Identifier und Review-Infos (Allowlist in `CaptureAttributes`); rein technische Felder (`source`, `strategy`, `contentSource`, `hasContent`, `includeTags`, …) und das Transport-Feld `uiaContent` landen nicht mehr im Frontmatter. Lokal 875/875 Release-Tests, vollständiger Rebuild ohne Warnungen. Siehe `specs/0019-unified-persistence-schema.md`.
 
 **2026-11-29 (NAudio 3.3):** Die als veraltet markierten `WasapiCapture`/`WasapiLoopbackCapture` wurden durch `WasapiRecorderBuilder` + Adapter (`WasapiRecorderAdapter`) ersetzt. Die Aufnahme-Logik bleibt unverändert; Nullability-Warnungen in `OfficeComInterop` und `DocumentConverter` wurden behoben.
@@ -253,6 +255,14 @@ Folgen `projects/PROJECT-RULES.md`:
 - Externe Doku in `context/`
 - Decisions in `DECISIONS.md`
 - Current Status hier aktuell halten
+
+### Plugin-Architektur (Spec 0020)
+
+- **Der Core definiert keine plugin-spezifischen Settings-Klassen.** Settings-Klassen und Settings-UI eines App-Readers liegen in der Plugin-DLL. Ein neues Plugin darf keine Core-Aenderung erzwingen.
+- **Neue Settings brauchen:** eine Settings-Klasse im Plugin, `IAppReaderSettingsProvider` (ueber `AppReaderBase<TConfig>`), optional `IAppReaderSettingsPanelProvider` fuer eine eigene Oberflaeche. Keys (`outlook`, `browser`, `notepad`, `documents`, `pdf`, `onenote`, `teams`) sind stabil — sie sind die JSON-Pfade in `config.json`.
+- **Persistenz bleibt zentral:** Plugin-Settings werden ueber `AppReaderSettingsBridge` in die Config geschrieben (`appReader.<key>`), nicht in eigene Dateien. Der Dialog schreibt Arbeitskopien zurueck und ruft danach `SaveFromPlugins`.
+- **Trigger kennt keine Meeting-Implementierung:** `IMeetingPresenceSource` (in `AiRecall.AppReader.Base`) ist der Vertrag; der Trigger fragt `AppReaderRegistry.MeetingPresenceSource` ab.
+- **Gemeinsame JSON-Optionen:** `AiRecall.Core/Configuration/ConfigJson.Options` — nicht `new JsonSerializerOptions()` daneben bauen.
 
 ## Offene Punkte (für MVP1)
 
