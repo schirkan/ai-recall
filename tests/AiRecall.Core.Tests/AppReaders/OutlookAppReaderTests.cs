@@ -48,10 +48,12 @@ public class OutlookAppReaderTests : IDisposable
         return reader;
     }
 
-    private AppReaderContext CreateContext(OutlookConfig? outlook = null)
+    private AppReaderContext CreateContext(OutlookConfig? outlook = null, OutlookAppReader? reader = null)
     {
         var cfg = DefaultConfig();
-        if (outlook != null) cfg.AppReader.Outlook = outlook;
+        // Die Outlook-Settings liegen beim Plugin (Spec 0020).
+        if (outlook != null && reader != null)
+            AppReaderSettings.CopyInto(reader.PluginSettings, outlook);
         return new AppReaderContext { Config = cfg, Logger = _logger };
     }
 
@@ -199,7 +201,7 @@ public class OutlookAppReaderTests : IDisposable
         var reader = CreateReader();
         // Poll-Intervall sehr kurz setzen
         var cfg = new OutlookConfig { PollIntervalSeconds = 60, Folders = new() { "Inbox" } };
-        var context = CreateContext(cfg);
+        var context = CreateContext(cfg, reader);
 
         // 1. Aufruf (initialisiert _lastPollAt)
         reader.OnPoll(context);
@@ -240,7 +242,7 @@ public class OutlookAppReaderTests : IDisposable
     {
         var reader = CreateReader();
         var cfg = new OutlookConfig { PollIntervalSeconds = 0, Folders = new() { "Inbox" } };
-        var context = CreateContext(cfg);
+        var context = CreateContext(cfg, reader);
 
         var ex = Record.Exception(() =>
         {

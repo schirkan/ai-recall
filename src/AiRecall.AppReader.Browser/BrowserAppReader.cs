@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Models;
@@ -21,10 +22,25 @@ namespace AiRecall.AppReader.Browser;
 ///      Voraussetzung: Browser mit <c>--remote-debugging-port</c> gestartet.
 ///      HTML wird via <c>ReverseMarkdown</c> konvertiert (reichhaltiger als UIA).
 /// </summary>
-public sealed class BrowserAppReader : AppReaderBase
+public sealed class BrowserAppReader : AppReaderBase<BrowserConfig>, IAppReaderSettingsPanelProvider
 {
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { "msedge", "chrome" };
     public override string DisplayName => "Browser (UIA; CDP opt-in via config)";
+
+    /// <inheritdoc />
+    public override string SettingsKey => "browser";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "Browser";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(
+            settingsInstance,
+            SettingsDisplayName,
+            "CDP setzt voraus, dass der Browser mit --remote-debugging-port=9222 gestartet wurde; " +
+            "sonst liest der Reader den Text nur ueber die Windows-Schnittstelle.");
+
 
     // Bekannte Suffixe, die Browser an den Tab-Titel hängen.
     // WICHTIG: Längste zuerst! Sonst matched " - Microsoft Edge" vor
@@ -51,7 +67,7 @@ public sealed class BrowserAppReader : AppReaderBase
             var (tabTitle, browserSuffix) = ParseTitle(window.Title);
 
             // 1. CDP-Pfad versuchen (intern: Skip wenn cdp.enabled == false)
-            var cdpConfig = context.Config.AppReader.Browser.Cdp;
+            var cdpConfig = PluginSettings.Cdp;
             ChromeDevToolsProtocolClient.CdpResult? cdp = null;
             if (cdpConfig.Enabled)
             {
@@ -85,13 +101,13 @@ public sealed class BrowserAppReader : AppReaderBase
             }
 
             // 3. Content: CDP-HTML → ReverseMarkdown; sonst UIA-TextPattern
-            var maxChars = context.Config.AppReader.Browser.MaxTextLengthKB * 1024;
+            var maxChars = PluginSettings.MaxTextLengthKB * 1024;
             string? contentMarkdown = null;
             string contentSource = "none";
 
             if (!string.IsNullOrEmpty(cdp?.Html))
             {
-                contentMarkdown = ConvertHtmlToMarkdown(cdp.Html, maxChars, context.Config.AppReader.Browser.Markdown);
+                contentMarkdown = ConvertHtmlToMarkdown(cdp.Html, maxChars, PluginSettings.Markdown);
                 contentSource = "cdp";
             }
             else

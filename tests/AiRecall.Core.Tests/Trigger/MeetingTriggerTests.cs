@@ -1,3 +1,4 @@
+using AiRecall.AppReader.Base;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,14 +36,20 @@ public class MeetingTriggerTests
     // Fakes
     // =============================================================================
 
-    private sealed class FakeProbe : IMeetingPresenceProbe
+    private sealed class FakeProbe : IMeetingPresenceSource
     {
         private readonly Queue<MeetingPresenceSnapshot> _queue = new();
         private TaskCompletionSource _lastCallTcs = new();
         public int CallCount { get; private set; }
         public Task LastCallTask => _lastCallTcs.Task;
+
+        // IMeetingPresenceSource (Spec 0020): Snapshot-Quelle + Aufnahme-Policy.
+        public bool Enabled => true;
+        public bool AutoRecordMeetings { get; set; } = true;
+        public int MinMeetingDurationSeconds { get; set; } = 30;
+        public int PresencePollIntervalSeconds => 5;
         public void Push(MeetingPresenceSnapshot snap) => _queue.Enqueue(snap);
-        public async Task<MeetingPresenceSnapshot> GetSnapshotAsync(TeamsConfig cfg, CancellationToken ct)
+        public async Task<MeetingPresenceSnapshot> GetSnapshotAsync(CancellationToken ct)
         {
             CallCount++;
             var tcs = _lastCallTcs;
@@ -219,10 +226,11 @@ public class MeetingTriggerTests
         using var transcription = worker;
         await using var trigger = new MeetingTrigger(poller, worker, factory, DefaultOptions(), _logger);
         var config = new AppConfig();
-        config.AppReader.Teams.MinMeetingDurationSeconds = 2;
         config.Conversion.Enabled = false;
+        probe.MinMeetingDurationSeconds = 2;
         using var service = new TriggerService(config, _logger,
-            enableWinEventHook: false, enableHeartbeat: false, meetingTrigger: trigger);
+            enableWinEventHook: false, enableHeartbeat: false, meetingTrigger: trigger,
+            presenceSource: probe);
         var enqueued = new TaskCompletionSource<MeetingTranscriptEnqueuedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
         trigger.TranscriptEnqueued += (_, e) => enqueued.TrySetResult(e);
 

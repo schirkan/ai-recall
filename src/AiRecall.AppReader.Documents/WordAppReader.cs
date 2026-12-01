@@ -1,3 +1,5 @@
+using System.Windows.Forms;
+using System.Text.Json.Nodes;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Models;
 
@@ -25,10 +27,37 @@ namespace AiRecall.AppReader.Documents;
 /// COM-Pfad läuft nur auf Maschinen mit Office, dort ohne weitere
 /// Konfiguration.
 /// </summary>
-public sealed class WordAppReader : AppReaderBase
+public sealed class WordAppReader : AppReaderBase, IAppReaderSettingsProvider, IAppReaderSettingsPanelProvider
 {
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { "WINWORD" };
     public override string DisplayName => "Word (file detection + UIA)";
+
+    /// <inheritdoc />
+    public string SettingsKey => "documents";
+
+    /// <inheritdoc />
+    public string SettingsDisplayName => "Documents";
+
+    /// <inheritdoc />
+    public Type SettingsType => typeof(DocumentsConfig);
+
+    /// <inheritdoc />
+    public object SettingsInstance => DocumentsPluginSettings.Value;
+
+    /// <inheritdoc />
+    public void LoadSettings(JsonNode? node)
+        => AppReaderSettings.LoadInto(DocumentsPluginSettings.Value, node);
+
+    /// <inheritdoc />
+    public JsonNode SaveSettings()
+        => AppReaderSettings.Save(DocumentsPluginSettings.Value);
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(settingsInstance, SettingsDisplayName);
+
+    public override IAppReaderSettingsProvider? Settings => this;
+
 
     public override AppReaderResult? Read(WindowInfo window, AppReaderContext context)
     {
@@ -47,8 +76,8 @@ public sealed class WordAppReader : AppReaderBase
             }
 
             // 2) UIA-Rohcontent (immer, auch bei COM-Erfolg — Title-Text)
-            var maxChars = context.Config.AppReader.Documents.MaxTextKB * 1024;
-            var useUia = context.Config.AppReader.Documents.EnableUiaExtraction;
+            var maxChars = DocumentsPluginSettings.Value.MaxTextKB * 1024;
+            var useUia = DocumentsPluginSettings.Value.EnableUiaExtraction;
             string? uiaContent = useUia ? UiaTextExtractor.TryExtract(window.Handle, maxChars) : null;
 
             // 3) Extra aufbauen — filePath ist Identifier, uiaContent reiner

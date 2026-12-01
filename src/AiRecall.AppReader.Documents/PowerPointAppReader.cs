@@ -41,8 +41,8 @@ public sealed class PowerPointAppReader : AppReaderBase
             }
 
             // 2) UIA-Rohcontent
-            var maxChars = context.Config.AppReader.Documents.MaxTextKB * 1024;
-            var useUia = context.Config.AppReader.Documents.EnableUiaExtraction;
+            var maxChars = DocumentsPluginSettings.Value.MaxTextKB * 1024;
+            var useUia = DocumentsPluginSettings.Value.EnableUiaExtraction;
             string? uiaContent = useUia ? UiaTextExtractor.TryExtract(window.Handle, maxChars) : null;
 
             // 3) Extra aufbauen — filePath ist Identifier, uiaContent reiner

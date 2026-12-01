@@ -1,4 +1,5 @@
 using System.Reflection;
+using AiRecall.Core.Configuration;
 using AiRecall.Core.Models;
 using Serilog;
 
@@ -18,6 +19,20 @@ public sealed class AppReaderRegistry
     private readonly ILogger _logger;
 
     public IReadOnlyList<IAppReader> Readers => _readers;
+
+    /// <summary>
+    /// Alle Plugins mit eigenen Settings (Spec 0020). Der Core kennt die
+    /// konkreten Settings-Klassen nicht — nur diesen Provider-Vertrag.
+    /// </summary>
+    public IReadOnlyList<IAppReaderSettingsProvider> SettingsProviders =>
+        _readers.Select(r => r.Settings).Where(p => p is not null).Select(p => p!).ToList();
+
+    /// <summary>
+    /// Die erste Meeting-Anwesenheits-Quelle (z. B. Teams). Wird vom Trigger
+    /// genutzt, ohne dass der Trigger eine plugin-spezifische Klasse kennt.
+    /// </summary>
+    public IMeetingPresenceSource? MeetingPresenceSource =>
+        _readers.OfType<IMeetingPresenceSource>().FirstOrDefault();
 
     private AppReaderRegistry(IEnumerable<IAppReader> readers, ILogger logger)
     {
@@ -96,7 +111,25 @@ public sealed class AppReaderRegistry
     }
 
     /// <summary>
-    /// Leerer Registry für Tests oder wenn AppReader komplett deaktiviert ist.
+    /// Laedt die Plugins aus dem in der Config angegebenen Verzeichnis
+    /// (<c>appReader.pluginPath</c>) und injiziert die Plugin-Settings.
+    /// </summary>
+    public static AppReaderRegistry LoadFromConfig(AppConfig config, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var pluginDir = config.AppReader.PluginPath;
+        var resolved = string.IsNullOrWhiteSpace(pluginDir) || pluginDir == "."
+            ? AppContext.BaseDirectory
+            : Path.IsPathRooted(pluginDir)
+                ? pluginDir
+                : AppPaths.ResolveDataPath(pluginDir);
+        var registry = LoadFromDirectory(resolved, logger);
+        AppReaderSettingsBridge.LoadIntoPlugins(registry, config, logger);
+        return registry;
+    }
+
+    /// <summary>
+    /// Leerer Registry fuer Tests oder wenn AppReader komplett deaktiviert ist.
     /// </summary>
     public static AppReaderRegistry Empty(ILogger logger) => new(Array.Empty<IAppReader>(), logger);
 

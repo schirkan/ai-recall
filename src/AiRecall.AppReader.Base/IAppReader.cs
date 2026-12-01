@@ -31,4 +31,14 @@ public interface IAppReader
 
     /// <summary>Polling-Callback (nur wenn <see cref="SupportsBackgroundPolling"/>).</summary>
     void OnPoll(AppReaderContext context) { /* default no-op */ }
+
+    /// <summary>
+    /// Optionale plugin-eigene Settings (Spec 0020 §Plugin-Settings).
+    /// <para>
+    /// Der Core kennt die konkreten Settings-Klassen nicht: sie werden nur im
+    /// Plugin definiert und hier ueber den Provider offengelegt. Liefert
+    /// <c>null</c>, wenn das Plugin keine eigenen Settings hat (Default).
+    /// </para>
+    /// </summary>
+    IAppReaderSettingsProvider? Settings => null;
 }

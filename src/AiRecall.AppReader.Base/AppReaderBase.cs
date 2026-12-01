@@ -20,6 +20,12 @@ public abstract class AppReaderBase : IAppReader
 
     public virtual void OnPoll(AppReaderContext context) { /* default no-op */ }
 
+    /// <summary>
+    /// Optionale plugin-eigene Settings (Spec 0020). Der Core kennt die
+    /// konkreten Settings-Klassen nicht — sie werden nur im Plugin definiert.
+    /// </summary>
+    public virtual IAppReaderSettingsProvider? Settings => null;
+
     /// <summary>Case-insensitive Vergleich gegen eine Liste von Prozessnamen.</summary>
     protected static bool MatchesProcess(string? processName, IReadOnlyCollection<string> supported)
     {

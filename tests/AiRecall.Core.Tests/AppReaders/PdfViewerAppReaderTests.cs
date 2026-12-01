@@ -160,10 +160,12 @@ public class PdfViewerAppReaderTests
     public void Read_CustomProcessFromConfig_Accepted()
     {
         var cfg = new AppConfig();
-        cfg.AppReader.Pdf.Processes = new List<string> { "MyCustomPdfReader" };
+        var settings = new PdfConfig();
+        settings.Processes = new List<string> { "MyCustomPdfReader" };
         var ctx = new AppReaderContext { Config = cfg, Logger = new LoggerConfiguration().CreateLogger() };
 
         var reader = new PdfViewerAppReader();
+        AppReaderSettings.CopyInto((PdfConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("MyCustomPdfReader", "doc.pdf"), ctx);
 
         Assert.NotNull(result);

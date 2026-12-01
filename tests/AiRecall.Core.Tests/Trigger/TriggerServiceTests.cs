@@ -1,3 +1,5 @@
+using System.Text.Json;
+using AiRecall.AppReader.Teams;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Channels;
@@ -32,6 +34,14 @@ public class TriggerServiceTests
             .CreateLogger();
         return (logger, sink);
     }
+
+    /// <summary>
+    /// Legt die Teams-Plugin-Settings im Config-Bag ab (Spec 0020): der Core
+    /// kennt die Klasse nicht, das Plugin liest seinen Teilbaum.
+    /// </summary>
+    private static void SetTeamsSettings(AppConfig config, TeamsConfig teams)
+        => config.AppReader.PluginSettings["teams"] =
+            JsonSerializer.SerializeToElement(teams, ConfigJson.Options);
 
     private static AppConfig NewConfig()
     {
@@ -186,7 +196,7 @@ public class TriggerServiceTests
         var (logger, _) = NewLogger();
         var c = NewConfig();
         c.Audio.Enabled = false;
-        c.AppReader.Teams.AutoRecordMeetings = true;
+        SetTeamsSettings(c, new TeamsConfig { AutoRecordMeetings = true });
         using var svc = new TriggerService(c, logger, enableWinEventHook: false, enableHeartbeat: false);
         Assert.Null(svc.MeetingTrigger);
     }
@@ -202,9 +212,14 @@ public class TriggerServiceTests
         var c = NewConfig();
         c.Audio.Enabled = true;
         c.Transcription.Enabled = false;
-        c.AppReader.Teams.Enabled = readerEnabled;
-        c.AppReader.Teams.AutoRecordMeetings = autoRecordEnabled;
-        c.AppReader.Teams.PresencePollIntervalSeconds = 300; // no real probe during this test
+        // Plugin-Settings liegen jetzt im Config-Bag (Spec 0020) — der Trigger
+        // kennt die Teams-Klasse nicht.
+        SetTeamsSettings(c, new TeamsConfig
+        {
+            Enabled = readerEnabled,
+            AutoRecordMeetings = autoRecordEnabled,
+            PresencePollIntervalSeconds = 300, // no real probe during this test
+        });
         using var svc = new TriggerService(c, logger, enableWinEventHook: false, enableHeartbeat: false);
         var trigger = Assert.IsType<MeetingTrigger>(svc.MeetingTrigger);
         svc.Start();

@@ -40,10 +40,12 @@ public class OneNoteAppReaderTests : IDisposable
     private OneNoteAppReader CreateReader(string? captureRoot = null)
         => new(_logger, captureRoot ?? Path.Combine(_tempDir, "capture"));
 
-    private AppReaderContext CreateContext(OneNoteConfig? onenote = null)
+    private AppReaderContext CreateContext(OneNoteConfig? onenote = null, OneNoteAppReader? reader = null)
     {
         var cfg = DefaultConfig();
-        if (onenote != null) cfg.AppReader.OneNote = onenote;
+        // Die OneNote-Settings liegen beim Plugin (Spec 0020).
+        if (onenote != null && reader != null)
+            AppReaderSettings.CopyInto(reader.PluginSettings, onenote);
         return new AppReaderContext { Config = cfg, Logger = _logger };
     }
 
@@ -138,7 +140,7 @@ public class OneNoteAppReaderTests : IDisposable
     {
         var reader = CreateReader();
         var info = MakeHierarchy();
-        var cfg = new OneNoteConfig { HierarchyDepth = "PageAndSection" };
+        var cfg = new OneNoteConfig { HierarchyDepth = OneNoteHierarchyDepth.PageAndSection };
 
         var md = reader.BuildFullMarkdown(info, "Body-Inhalt", cfg);
 
@@ -155,7 +157,7 @@ public class OneNoteAppReaderTests : IDisposable
     {
         var reader = CreateReader();
         var info = MakeHierarchy();
-        var cfg = new OneNoteConfig { HierarchyDepth = "PageOnly" };
+        var cfg = new OneNoteConfig { HierarchyDepth = OneNoteHierarchyDepth.PageOnly };
 
         var md = reader.BuildFullMarkdown(info, "Body", cfg);
 
@@ -168,7 +170,7 @@ public class OneNoteAppReaderTests : IDisposable
     {
         var reader = CreateReader();
         var info = MakeHierarchy();
-        var cfg = new OneNoteConfig { HierarchyDepth = "PageAndSectionAndNotebook" };
+        var cfg = new OneNoteConfig { HierarchyDepth = OneNoteHierarchyDepth.PageAndSectionAndNotebook };
 
         var md = reader.BuildFullMarkdown(info, "Body", cfg);
 

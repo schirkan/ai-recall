@@ -1,11 +1,13 @@
 using System.Text.Json;
+using AiRecall.AppReader.OneNote;
 using AiRecall.Core.Configuration;
 
 namespace AiRecall.Core.Tests.AppReaders;
 
 /// <summary>
-/// Tests fuer <see cref="OneNoteConfig"/> (Spec 0010, Cluster 1).
-/// Defaults, JSON-Deserialisierung und Robustheit gegen fehlende Sektion.
+/// Tests fuer <see cref="OneNoteConfig"/> (Spec 0010, Cluster 1, Spec 0020).
+/// Defaults, JSON-Deserialisierung und der neue Plugin-Settings-Vertrag:
+/// die Klasse liegt im Plugin, der Core kennt sie nicht.
 /// </summary>
 public class OneNoteConfigTests
 {
@@ -18,8 +20,8 @@ public class OneNoteConfigTests
         Assert.Equal(256,    cfg.MaxContentKB);
         Assert.False(cfg.IncludeImages,         "IncludeImages default off wegen Base64-Inflation");
         Assert.True(cfg.IncludeTags);
-        Assert.Equal("PageAndSection", cfg.HierarchyDepth);
-        Assert.Equal("WindowsApi",    cfg.ActivePageStrategy);
+        Assert.Equal(OneNoteHierarchyDepth.PageAndSection, cfg.HierarchyDepth);
+        Assert.Equal(OneNoteActivePageStrategy.WindowsApi,   cfg.ActivePageStrategy);
         Assert.Equal(0,               cfg.PollIntervalSeconds);
         Assert.NotNull(cfg.SkipNotebookPatterns);
         Assert.Empty(cfg.SkipNotebookPatterns);
@@ -41,15 +43,15 @@ public class OneNoteConfigTests
         }
         """;
 
-        var cfg = JsonSerializer.Deserialize<OneNoteConfig>(json);
+        var cfg = JsonSerializer.Deserialize<OneNoteConfig>(json, ConfigJson.Options);
 
         Assert.NotNull(cfg);
         Assert.False(cfg!.Enabled);
         Assert.Equal(128, cfg.MaxContentKB);
         Assert.True(cfg.IncludeImages);
         Assert.False(cfg.IncludeTags);
-        Assert.Equal("PageAndSectionAndNotebook", cfg.HierarchyDepth);
-        Assert.Equal("HierarchyXml",               cfg.ActivePageStrategy);
+        Assert.Equal(OneNoteHierarchyDepth.PageAndSectionAndNotebook, cfg.HierarchyDepth);
+        Assert.Equal(OneNoteActivePageStrategy.HierarchyXml,          cfg.ActivePageStrategy);
         Assert.Equal(30, cfg.PollIntervalSeconds);
         Assert.Equal(new[] { "*.deleted", "Archive 2024" }, cfg.SkipNotebookPatterns);
     }
@@ -57,26 +59,33 @@ public class OneNoteConfigTests
     [Fact]
     public void Deserialize_EmptyObject_UsesDefaults()
     {
-        var cfg = JsonSerializer.Deserialize<OneNoteConfig>("{}")!;
+        var cfg = JsonSerializer.Deserialize<OneNoteConfig>("{}", ConfigJson.Options)!;
 
         Assert.True(cfg.Enabled);
         Assert.Equal(256,    cfg.MaxContentKB);
         Assert.False(cfg.IncludeImages);
         Assert.True(cfg.IncludeTags);
-        Assert.Equal("PageAndSection", cfg.HierarchyDepth);
-        Assert.Equal("WindowsApi",    cfg.ActivePageStrategy);
+        Assert.Equal(OneNoteHierarchyDepth.PageAndSection, cfg.HierarchyDepth);
+        Assert.Equal(OneNoteActivePageStrategy.WindowsApi,   cfg.ActivePageStrategy);
         Assert.Equal(0,               cfg.PollIntervalSeconds);
     }
 
     [Fact]
-    public void AppReaderConfig_ContainsOneNoteSubConfig()
+    public void Core_KenntKeinePluginSettingsKlasse_PluginLiefertSie()
     {
+        // Spec 0020: der Core definiert KEINE plugin-spezifischen Settings-
+        // Klassen. AppReaderConfig kennt nur noch den JSON-Bag.
         var cfg = new AppReaderConfig();
-        Assert.NotNull(cfg.OneNote);
-        Assert.IsType<OneNoteConfig>(cfg.OneNote);
-        // Same defaults as direct ctor
-        Assert.True(cfg.OneNote.Enabled);
-        Assert.Equal("WindowsApi", cfg.OneNote.ActivePageStrategy);
+        Assert.Empty(cfg.PluginSettings);
+
+        // Das Plugin liefert seine Settings ueber das Provider-Interface.
+        var reader = new OneNoteAppReader();
+        var provider = reader.Settings;
+        Assert.NotNull(provider);
+        Assert.Equal("onenote", provider!.SettingsKey);
+        Assert.Equal("OneNote", provider.SettingsDisplayName);
+        Assert.Equal(typeof(OneNoteConfig), provider.SettingsType);
+        Assert.IsType<OneNoteConfig>(provider.SettingsInstance);
     }
 
     [Fact]

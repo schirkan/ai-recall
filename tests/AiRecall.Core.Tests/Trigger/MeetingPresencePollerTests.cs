@@ -1,3 +1,4 @@
+using AiRecall.AppReader.Base;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -23,7 +24,7 @@ public class MeetingPresencePollerTests
     // =============================================================================
 
     /// <summary>Probe mit Queue: pro Aufruf wird ein Snapshot entnommen.</summary>
-    private sealed class FakeProbe : IMeetingPresenceProbe
+    private sealed class FakeProbe : IMeetingPresenceSource
     {
         private readonly Queue<MeetingPresenceSnapshot> _queue = new();
         private TaskCompletionSource _lastCallTcs = new();
@@ -32,11 +33,17 @@ public class MeetingPresencePollerTests
         public int CallCount { get; private set; }
         public Task LastCallTask => _lastCallTcs.Task;
 
+        // IMeetingPresenceSource (Spec 0020): Snapshot-Quelle + Aufnahme-Policy.
+        public bool Enabled => true;
+        public bool AutoRecordMeetings { get; set; } = true;
+        public int MinMeetingDurationSeconds { get; set; } = 30;
+        public int PresencePollIntervalSeconds => 5;
+
         public void Push(MeetingPresenceSnapshot snap) => _queue.Enqueue(snap);
 
         public void ThrowOnNextCall(Func<Exception?> throwFactory) => _throwFactory = throwFactory;
 
-        public async Task<MeetingPresenceSnapshot> GetSnapshotAsync(TeamsConfig cfg, CancellationToken ct)
+        public async Task<MeetingPresenceSnapshot> GetSnapshotAsync(CancellationToken ct)
         {
             CallCount++;
             var tcs = _lastCallTcs;
@@ -105,14 +112,6 @@ public class MeetingPresencePollerTests
         public void Set(DateTimeOffset t) => UtcNow = t;
     }
 
-    private static TeamsConfig ValidConfig(int minDurationSec = 30, int pollSec = 5)
-    {
-        var c = new TeamsConfig { Enabled = true, AutoRecordMeetings = true };
-        c.MinMeetingDurationSeconds = minDurationSec;
-        c.PresencePollIntervalSeconds = pollSec;
-        return c;
-    }
-
     private static ILogger SilentLogger() => new LoggerConfiguration().CreateLogger();
 
     /// <summary>
@@ -135,7 +134,8 @@ public class MeetingPresencePollerTests
     [Fact]
     public void Constructor_NotRunning_ByDefault()
     {
-        var poller = new MeetingPresencePoller(new FakeProbe(), SilentLogger());
+        var probe = new FakeProbe();
+        var poller = new MeetingPresencePoller(probe, SilentLogger());
         Assert.False(poller.IsRunning);
         Assert.False(poller.IsActive);
         Assert.Null(poller.Current);
@@ -145,8 +145,9 @@ public class MeetingPresencePollerTests
     public async Task StartAsync_SetsIsRunning_AndStopAsync_ClearsIt()
     {
         var ticker = new FakeTicker();
-        var poller = new MeetingPresencePoller(new FakeProbe(), ticker, new FakeClock(), SilentLogger());
-        await poller.StartAsync(ValidConfig(), CancellationToken.None);
+        var probe = new FakeProbe();
+        var poller = new MeetingPresencePoller(probe, ticker, new FakeClock(), SilentLogger());
+        await poller.StartAsync(probe, CancellationToken.None);
         Assert.True(poller.IsRunning);
         await poller.StopAsync(CancellationToken.None);
         Assert.False(poller.IsRunning);
@@ -156,20 +157,22 @@ public class MeetingPresencePollerTests
     public async Task StartAsync_Twice_Throws()
     {
         var ticker = new FakeTicker();
-        var poller = new MeetingPresencePoller(new FakeProbe(), ticker, new FakeClock(), SilentLogger());
-        await poller.StartAsync(ValidConfig(), CancellationToken.None);
+        var probe = new FakeProbe();
+        var poller = new MeetingPresencePoller(probe, ticker, new FakeClock(), SilentLogger());
+        await poller.StartAsync(probe, CancellationToken.None);
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => poller.StartAsync(ValidConfig(), CancellationToken.None));
+            () => poller.StartAsync(probe, CancellationToken.None));
         await poller.StopAsync(CancellationToken.None);
     }
 
     [Fact]
     public async Task StartAsync_AfterDispose_Throws()
     {
-        var poller = new MeetingPresencePoller(new FakeProbe(), SilentLogger());
+        var probe = new FakeProbe();
+        var poller = new MeetingPresencePoller(probe, SilentLogger());
         await poller.DisposeAsync();
         await Assert.ThrowsAsync<ObjectDisposedException>(
-            () => poller.StartAsync(ValidConfig(), CancellationToken.None));
+            () => poller.StartAsync(probe, CancellationToken.None));
     }
 
     [Fact]
@@ -182,7 +185,7 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(), CancellationToken.None);
+        await poller.StartAsync(probe, CancellationToken.None);
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
         ticker.TickOnce();
         await NewProcessedSignal(poller);
@@ -202,7 +205,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 30), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 30;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         // 1. Tick: active, debounce startet
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
@@ -241,7 +245,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 30), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 30;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         // active, debounce startet
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
@@ -275,7 +280,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 5), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 5;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         // active → debounce (5s)
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
@@ -310,7 +316,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 5), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 5;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         // active → debounce
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
@@ -350,10 +357,10 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        var cfg = ValidConfig(minDurationSec: 1);
-        cfg.AutoRecordMeetings = false;
+        probe.AutoRecordMeetings = false;
+        probe.MinMeetingDurationSeconds = 1;
 
-        await poller.StartAsync(cfg, CancellationToken.None);
+        await poller.StartAsync(probe, CancellationToken.None);
 
         for (int i = 0; i < 5; i++)
         {
@@ -379,7 +386,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 5), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 5;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         // Tick 1: probe wirft → Loop ueberlebt, Current bleibt null.
         // Hook wird bei Exception NICHT gefeuert (continue ueberspringt den Rest),
@@ -416,7 +424,8 @@ public class MeetingPresencePollerTests
         var clock = new FakeClock();
         var poller = new MeetingPresencePoller(probe, ticker, clock, SilentLogger());
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 999), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 999;
+        await poller.StartAsync(probe, CancellationToken.None);
 
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
         ticker.TickOnce();
@@ -443,7 +452,8 @@ public class MeetingPresencePollerTests
         var events = new List<MeetingPresenceStateChangedEventArgs>();
         poller.PresenceChanged += (_, e) => events.Add(e);
 
-        await poller.StartAsync(ValidConfig(minDurationSec: 5), CancellationToken.None);
+        probe.MinMeetingDurationSeconds = 5;
+        await poller.StartAsync(probe, CancellationToken.None);
         probe.Push(new MeetingPresenceSnapshot(true, "Topic A", "Meeting | Topic A - MS Teams", "abc12345"));
         ticker.TickOnce();
         await NewProcessedSignal(poller);
@@ -466,8 +476,9 @@ public class MeetingPresencePollerTests
     public async Task DisposeAsync_StopsAndDisposes()
     {
         var ticker = new FakeTicker();
-        var poller = new MeetingPresencePoller(new FakeProbe(), ticker, new FakeClock(), SilentLogger());
-        await poller.StartAsync(ValidConfig(), CancellationToken.None);
+        var probe = new FakeProbe();
+        var poller = new MeetingPresencePoller(probe, ticker, new FakeClock(), SilentLogger());
+        await poller.StartAsync(probe, CancellationToken.None);
         await poller.DisposeAsync();
         Assert.False(poller.IsRunning);
         Assert.True(ticker.Disposed);

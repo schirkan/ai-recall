@@ -32,10 +32,12 @@ public class TeamsAppReaderTests : IDisposable
 
     private TeamsAppReader CreateReader() => new(_logger);
 
-    private AppReaderContext CreateContext(TeamsConfig? teams = null)
+    private AppReaderContext CreateContext(TeamsConfig? teams = null, TeamsAppReader? reader = null)
     {
         var cfg = DefaultConfig();
-        if (teams != null) cfg.AppReader.Teams = teams;
+        // Die Teams-Settings liegen beim Plugin (Spec 0020).
+        if (teams != null && reader != null)
+            AppReaderSettings.CopyInto(reader.PluginSettings, teams);
         return new AppReaderContext { Config = cfg, Logger = _logger };
     }
 
@@ -118,7 +120,7 @@ public class TeamsAppReaderTests : IDisposable
     {
         var reader = CreateReader();
         var cfg = new TeamsConfig { Enabled = false };
-        var ctx = CreateContext(cfg);
+        var ctx = CreateContext(cfg, reader);
 
         var result = reader.Read(MakeWindow(), ctx);
 

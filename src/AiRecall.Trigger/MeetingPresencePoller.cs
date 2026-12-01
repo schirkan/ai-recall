@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using AiRecall.AppReader.Teams;
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 
 using Serilog;
@@ -12,16 +12,15 @@ namespace AiRecall.Trigger;
 /// <summary>
 /// Zyklischer Poller fuer Teams-Meeting-Presence (Spec 0013 v0.3 §1).
 /// <list type="bullet">
-///   <item>Ruft alle <see cref="TeamsConfig.PresencePollIntervalSeconds"/> Sekunden
-///         <see cref="IMeetingPresenceProbe.GetSnapshotAsync"/> auf.</item>
+///   <item>Ruft in jedem Tick <see cref="IMeetingPresenceSource.GetSnapshotAsync"/> auf.</item>
 ///   <item>Feuert <see cref="PresenceChanged"/> nur an Edge-Transitions
 ///         (inactive→active, active→inactive), <b>nicht</b> bei jedem Tick.</item>
-///   <item>Start-Debounce = <see cref="TeamsConfig.MinMeetingDurationSeconds"/>:
+///   <item>Start-Debounce = <see cref="IMeetingPresenceSource.MinMeetingDurationSeconds"/>:
 ///         ein Meeting, das kuerzer sichtbar ist, loest KEIN
 ///         <c>PresenceChanged(true)</c> aus.</item>
 ///   <item>Stop-Erkennung erfolgt beim naechsten Tick (= max ein
 ///         PresencePollInterval Delay).</item>
-///   <item>Wenn <see cref="TeamsConfig.AutoRecordMeetings"/> = false:
+///   <item>Wenn <see cref="IMeetingPresenceSource.AutoRecordMeetings"/> = false:
 ///         Polling laeuft, <see cref="Current"/> wird aktualisiert, aber
 ///         <see cref="PresenceChanged"/> wird <b>nie</b> gefeuert.</item>
 /// </list>
@@ -30,12 +29,11 @@ namespace AiRecall.Trigger;
 /// </summary>
 public sealed class MeetingPresencePoller : IAsyncDisposable
 {
-    private readonly IMeetingPresenceProbe _probe;
+    private IMeetingPresenceSource _source;
     private readonly IPresenceTicker _ticker;
     private readonly IPresenceClock _clock;
     private readonly ILogger? _logger;
 
-    private TeamsConfig? _cfg;
     private DateTimeOffset? _pendingStartAt;
     private string? _activeChatIdShort;
     private CancellationTokenSource? _cts;
@@ -66,6 +64,12 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
         PresenceChanged?.Invoke(this, args);
     }
 
+    /// <summary>
+    /// Die Quelle fuer Snapshots und Aufnahme-Policy. Wird mit
+    /// <see cref="StartAsync"/> gesetzt; vor dem Start ist es die injizierte Quelle.
+    /// </summary>
+    public IMeetingPresenceSource Source => _source;
+
     /// <summary>Letzter gesehener Snapshot (null vor erstem Tick).</summary>
     public MeetingPresenceSnapshot? Current { get; private set; }
 
@@ -76,9 +80,9 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
     public bool IsRunning => _loopTask is { IsCompleted: false };
 
     // Produktions-Konstruktor
-    public MeetingPresencePoller(IMeetingPresenceProbe probe, ILogger? logger = null)
-        : this(probe,
-               new PeriodicPresenceTicker(TimeSpan.FromSeconds(5)),
+    public MeetingPresencePoller(IMeetingPresenceSource source, ILogger? logger = null)
+        : this(source,
+               new PeriodicPresenceTicker(TimeSpan.FromSeconds(Math.Max(1, source?.PresencePollIntervalSeconds ?? 5))),
                new SystemPresenceClock(),
                logger)
     {
@@ -86,12 +90,12 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
 
     // Test-Konstruktor (mit allen Deps)
     public MeetingPresencePoller(
-        IMeetingPresenceProbe probe,
+        IMeetingPresenceSource source,
         IPresenceTicker ticker,
         IPresenceClock clock,
         ILogger? logger = null)
     {
-        _probe = probe ?? throw new ArgumentNullException(nameof(probe));
+        _source = source ?? throw new ArgumentNullException(nameof(source));
         _ticker = ticker ?? throw new ArgumentNullException(nameof(ticker));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _logger = logger;
@@ -103,14 +107,14 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
     /// <see cref="_loopTask"/>-Field sichtbar (typischerweise via
     /// <see cref="StopAsync"/> oder bei naechstem <see cref="StartAsync"/>).
     /// </summary>
-    public Task StartAsync(TeamsConfig cfg, CancellationToken ct)
+    public Task StartAsync(IMeetingPresenceSource source, CancellationToken ct)
     {
-        if (cfg is null) throw new ArgumentNullException(nameof(cfg));
+        if (source is null) throw new ArgumentNullException(nameof(source));
         if (Volatile.Read(ref _disposed) == 1) throw new ObjectDisposedException(nameof(MeetingPresencePoller));
         if (IsRunning) throw new InvalidOperationException("Poller laeuft bereits.");
 
         _cts?.Dispose();
-        _cfg = cfg;
+        _source = source;
         _pendingStartAt = null;
         _activeChatIdShort = null;
         Current = null;
@@ -152,7 +156,7 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
                 MeetingPresenceSnapshot snap;
                 try
                 {
-                    snap = await _probe.GetSnapshotAsync(_cfg!, stoppingCt).ConfigureAwait(false);
+                    snap = await _source.GetSnapshotAsync(stoppingCt).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -194,7 +198,6 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
 
     private void Evaluate(MeetingPresenceSnapshot snap)
     {
-        if (_cfg is null) return;
 
         if (!snap.IsActive)
         {
@@ -205,7 +208,7 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
         }
 
         // active Tick
-        if (!_cfg.AutoRecordMeetings) return;
+        if (!_source.AutoRecordMeetings) return;
         if (IsActive) return;
 
         if (_pendingStartAt is null)
@@ -215,7 +218,7 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
             return;
         }
 
-        if (_clock.UtcNow - _pendingStartAt.Value >= TimeSpan.FromSeconds(_cfg.MinMeetingDurationSeconds))
+        if (_clock.UtcNow - _pendingStartAt.Value >= TimeSpan.FromSeconds(_source.MinMeetingDurationSeconds))
         {
             _pendingStartAt = null;
             IsActive = true;
@@ -265,7 +268,6 @@ public sealed class MeetingPresencePoller : IAsyncDisposable
             _cts?.Dispose();
             _cts = null;
             _loopTask = null;
-            _cfg = null;
             await _ticker.DisposeAsync().ConfigureAwait(false);
         }
     }

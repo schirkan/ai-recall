@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Models;
@@ -34,7 +35,7 @@ namespace AiRecall.AppReader.Teams;
 /// Frontmatter und Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
-public sealed class TeamsAppReader : AppReaderBase
+public sealed class TeamsAppReader : AppReaderBase<TeamsConfig>, IAppReaderSettingsPanelProvider, IMeetingPresenceSource
 {
     /// <summary>Modern-Teams-Prozessname (case-insensitive fuer <see cref="AppReaderBase.MatchesProcess"/>).</summary>
     public const string TeamsProcessName = "ms-teams";
@@ -56,6 +57,42 @@ public sealed class TeamsAppReader : AppReaderBase
 
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { TeamsProcessName };
     public override string DisplayName => "Microsoft Teams (UIA; CDP opt-in)";
+
+    // ==========================================================================
+    // IMeetingPresenceSource (Spec 0020) — Meeting-Anwesenheit fuer den Trigger
+    // ==========================================================================
+
+    /// <inheritdoc />
+    bool IMeetingPresenceSource.Enabled => PluginSettings.Enabled;
+
+    /// <inheritdoc />
+    bool IMeetingPresenceSource.AutoRecordMeetings => PluginSettings.AutoRecordMeetings;
+
+    /// <inheritdoc />
+    int IMeetingPresenceSource.MinMeetingDurationSeconds => PluginSettings.MinMeetingDurationSeconds;
+
+    /// <inheritdoc />
+    int IMeetingPresenceSource.PresencePollIntervalSeconds => PluginSettings.PresencePollIntervalSeconds;
+
+    /// <inheritdoc />
+    public Task<MeetingPresenceSnapshot> GetSnapshotAsync(CancellationToken cancellationToken)
+        => TeamsAppReader.TryGetActiveMeetingAsync(PluginSettings, _logger, cancellationToken);
+
+
+    /// <inheritdoc />
+    public override string SettingsKey => "teams";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "Teams";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(
+            settingsInstance,
+            SettingsDisplayName,
+            "Meeting-Aufnahmen: 'autoRecordMeetings' startet die Aufnahme automatisch, " +
+            "'presencePollIntervalSeconds' steuert, wie oft die Anwesenheit geprueft wird.");
+
     public override bool SupportsBackgroundPolling => false;
 
     // ============================================================================
@@ -64,7 +101,7 @@ public sealed class TeamsAppReader : AppReaderBase
 
     public override AppReaderResult? Read(WindowInfo window, AppReaderContext context)
     {
-        var cfg = context.Config.AppReader.Teams;
+        var cfg = PluginSettings;
         _logger = context.Logger;
 
         if (!cfg.Enabled)
@@ -82,7 +119,12 @@ public sealed class TeamsAppReader : AppReaderBase
             }
 
             // 2) Strategy-Aufloesung
-            var strategy = cfg.PreferredStrategy?.ToLowerInvariant() ?? "auto";
+            var strategy = cfg.PreferredStrategy switch
+            {
+                TeamsPreferredStrategy.Cdp => "cdp",
+                TeamsPreferredStrategy.Uia => "uia",
+                _ => "auto",
+            };
             var preferCdp = strategy != "uia" && cfg.UseCdpIfAvailable;
             var cdpOnly = strategy == "cdp";
             var uiaOnly = strategy == "uia";
@@ -330,7 +372,7 @@ public sealed class TeamsAppReader : AppReaderBase
     /// fuer die Capture-Extraktion genutzt.
     /// </remarks>
     public static Task<MeetingPresenceSnapshot> TryGetActiveMeetingAsync(
-        AiRecall.Core.Configuration.TeamsConfig cfg,
+        TeamsConfig cfg,
         Serilog.ILogger? logger,
         CancellationToken ct)
     {

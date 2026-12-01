@@ -8,6 +8,9 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- WinForms wird fuer die plugin-eigene Settings-UI (Spec 0020) gebraucht:
+         Plugins liefern optional ihr eigenes Panel via IAppReaderSettingsPanelProvider. -->
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
   <ItemGroup>

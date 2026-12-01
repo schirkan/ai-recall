@@ -146,13 +146,15 @@ public class BrowserAppReaderTests
         // UIA auf IntPtr.Zero liefert ebenfalls nichts → contentSource "none",
         // kein Crash.
         var cfg = new AppConfig();
-        cfg.AppReader.Browser.Cdp.Enabled = true;
-        cfg.AppReader.Browser.Cdp.Endpoint = "http://127.0.0.1:39999"; // sicher nicht belegt
-        cfg.AppReader.Browser.Cdp.TimeoutMs = 200;
+        var settings = new BrowserConfig();
+        settings.Cdp.Enabled = true;
+        settings.Cdp.Endpoint = "http://127.0.0.1:39999"; // sicher nicht belegt
+        settings.Cdp.TimeoutMs = 200;
 
         var ctx = new AppReaderContext { Config = cfg, Logger = new LoggerConfiguration().CreateLogger() };
 
         var reader = new BrowserAppReader();
+        AppReaderSettings.CopyInto((BrowserConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("msedge", "Sample - Microsoft Edge"), ctx);
 
         Assert.NotNull(result);
@@ -164,13 +166,15 @@ public class BrowserAppReaderTests
     {
         // Sicherstellen, dass ein sehr kurzer Timeout tatsächlich greift (kein 1500 ms-Default).
         var cfg = new AppConfig();
-        cfg.AppReader.Browser.Cdp.Enabled = true;
-        cfg.AppReader.Browser.Cdp.Endpoint = "http://127.0.0.1:1"; // Port 1 sollte immer failen
-        cfg.AppReader.Browser.Cdp.TimeoutMs = 100;
+        var settings = new BrowserConfig();
+        settings.Cdp.Enabled = true;
+        settings.Cdp.Endpoint = "http://127.0.0.1:1"; // Port 1 sollte immer failen
+        settings.Cdp.TimeoutMs = 100;
 
         var ctx = new AppReaderContext { Config = cfg, Logger = new LoggerConfiguration().CreateLogger() };
 
         var reader = new BrowserAppReader();
+        AppReaderSettings.CopyInto((BrowserConfig)reader.Settings!.SettingsInstance!, settings);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = reader.Read(Win("chrome", "Anything - Google Chrome"), ctx);
         sw.Stop();
@@ -368,11 +372,14 @@ public class BrowserAppReaderTests
     {
         // Sicherstellen, dass die JSON-Bindung über BrowserConfig.Markdown erreichbar ist
         // und Standardwerte gesetzt sind (kein null).
-        var cfg = new AppConfig();
-        Assert.NotNull(cfg.AppReader.Browser.Markdown);
-        Assert.Null(cfg.AppReader.Browser.Markdown.UnknownTags);
-        Assert.Null(cfg.AppReader.Browser.Markdown.GithubFlavored);
-        Assert.Null(cfg.AppReader.Browser.Markdown.ListBulletChar);
+        // Die Settings liegen jetzt beim Plugin (Spec 0020) — der Core kennt
+        // die Klasse nicht mehr.
+        var reader = new BrowserAppReader();
+        var settings = (BrowserConfig)reader.Settings!.SettingsInstance!;
+        Assert.NotNull(settings.Markdown);
+        Assert.Null(settings.Markdown.UnknownTags);
+        Assert.Null(settings.Markdown.GithubFlavored);
+        Assert.Null(settings.Markdown.ListBulletChar);
     }
 
     // ---- Diagnostic-Logging (Fix A: Logging statt silent catch) ----
@@ -404,14 +411,16 @@ public class BrowserAppReaderTests
     {
         // CDP aktiviert, aber Server nicht erreichbar → Information-Log muss kommen.
         var cfg = new AppConfig();
-        cfg.AppReader.Browser.Cdp.Enabled = true;
-        cfg.AppReader.Browser.Cdp.Endpoint = "http://127.0.0.1:39998";
-        cfg.AppReader.Browser.Cdp.TimeoutMs = 100;
+        var settings = new BrowserConfig();
+        settings.Cdp.Enabled = true;
+        settings.Cdp.Endpoint = "http://127.0.0.1:39998";
+        settings.Cdp.TimeoutMs = 100;
 
         var (logger, sink) = BuildCollectingLogger();
         var ctx = new AppReaderContext { Config = cfg, Logger = logger };
 
         var reader = new BrowserAppReader();
+        AppReaderSettings.CopyInto((BrowserConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("msedge", "Sample - Microsoft Edge"), ctx);
 
         Assert.NotNull(result);
@@ -425,14 +434,16 @@ public class BrowserAppReaderTests
         // CDP an, Server nicht erreichbar → Log muss "falling back to UIA" o. ä. enthalten,
         // damit Diagnose ohne DevTools möglich ist.
         var cfg = new AppConfig();
-        cfg.AppReader.Browser.Cdp.Enabled = true;
-        cfg.AppReader.Browser.Cdp.Endpoint = "http://127.0.0.1:39997";
-        cfg.AppReader.Browser.Cdp.TimeoutMs = 100;
+        var settings = new BrowserConfig();
+        settings.Cdp.Enabled = true;
+        settings.Cdp.Endpoint = "http://127.0.0.1:39997";
+        settings.Cdp.TimeoutMs = 100;
 
         var (logger, sink) = BuildCollectingLogger();
         var ctx = new AppReaderContext { Config = cfg, Logger = logger };
 
         var reader = new BrowserAppReader();
+        AppReaderSettings.CopyInto((BrowserConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("chrome", "Anything - Google Chrome"), ctx);
 
         Assert.NotNull(result);
@@ -447,12 +458,14 @@ public class BrowserAppReaderTests
     {
         // CDP aus → Debug-Log muss "CDP disabled" enthalten (für Diagnose bei Tests).
         var cfg = new AppConfig();
-        cfg.AppReader.Browser.Cdp.Enabled = false;
+        var settings = new BrowserConfig();
+        settings.Cdp.Enabled = false;
 
         var (logger, sink) = BuildCollectingLogger();
         var ctx = new AppReaderContext { Config = cfg, Logger = logger };
 
         var reader = new BrowserAppReader();
+        AppReaderSettings.CopyInto((BrowserConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("msedge", "X - Microsoft Edge"), ctx);
 
         Assert.NotNull(result);

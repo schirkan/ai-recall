@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using AiRecall.Trigger;
+using AiRecall.AppReader.Base;
 using Xunit;
 
 namespace AiRecall.Core.Tests.Trigger;

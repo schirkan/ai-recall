@@ -27,6 +27,9 @@
     <ProjectReference Include="..\AiRecall.AppReader.OneNote\AiRecall.AppReader.OneNote.csproj" />
     <ProjectReference Include="..\AiRecall.AppReader.Outlook\AiRecall.AppReader.Outlook.csproj" />
     <ProjectReference Include="..\AiRecall.AppReader.Pdf\AiRecall.AppReader.Pdf.csproj" />
+    <!-- Teams-Plugin: der Trigger kennt es seit Spec 0020 nicht mehr, die TrayApp
+         referenziert es nur, damit das Plugin im Release-Paket mitgeliefert wird. -->
+    <ProjectReference Include="..\AiRecall.AppReader.Teams\AiRecall.AppReader.Teams.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Serilog" Version="4.4.0" />

@@ -1,3 +1,4 @@
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Tessdata;
 using AiRecall.TrayApp.Tessdata;
@@ -18,6 +19,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly LogviewerSession _logSession;
     private LogviewerWindow? _logviewer;
     private SettingsDialog? _settingsDialog;
+    private AppReaderRegistry? _settingsRegistry;
     private AppConfig _config;
     // Bug-Bash 2026-07-05 I-10: Idempotent-Dispose-Flag. Ohne dieses Flag
     // wuerde ein wiederholter ExitThreadCore-Aufruf _trayIcon und _supervisor
@@ -116,7 +118,7 @@ public sealed class TrayAppContext : ApplicationContext
         {
             Log.Information("First-run settings saved, hot-reloading supervisor");
             ApplyConfig(newConfig);
-        });
+        }, registry: GetSettingsRegistry());
 
         var result = dialog.ShowDialog();
         if (result != DialogResult.OK)
@@ -234,9 +236,20 @@ public sealed class TrayAppContext : ApplicationContext
     {
         ArgumentNullException.ThrowIfNull(newConfig);
         _config = newConfig;
+        // Plugin-Registry verwerfen: beim naechsten Oeffnen des Dialogs
+        // werden die Plugins mit der neuen Config neu geladen (Spec 0020).
+        _settingsRegistry = null;
         Log.Information("Hot-reloading supervisor with new config");
         _supervisor.Restart(newConfig);
     }
+
+    /// <summary>
+    /// Registry fuer den Settings-Dialog: laedt die Plugins inklusive ihrer
+    /// eigenen Settings aus der Config (Spec 0020). Wird gecacht, bis sich
+    /// die Config aendert.
+    /// </summary>
+    private AppReaderRegistry GetSettingsRegistry()
+        => _settingsRegistry ??= AppReaderRegistry.LoadFromConfig(_config, Log.Logger);
 
     /// <summary>The live in-memory config (used by SettingsDialog to populate fields).</summary>
     public AppConfig CurrentConfig => _config;
@@ -256,7 +269,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (_settingsDialog is null || _settingsDialog.IsDisposed)
         {
-            _settingsDialog = new SettingsDialog(_config, onSave: ApplyConfig);
+            _settingsDialog = new SettingsDialog(_config, onSave: ApplyConfig, registry: GetSettingsRegistry());
             _settingsDialog.FormClosed += (_, _) => _settingsDialog = null;
         }
         _settingsDialog.Show();

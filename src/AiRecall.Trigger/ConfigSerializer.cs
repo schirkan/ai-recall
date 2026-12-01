@@ -14,16 +14,8 @@ namespace AiRecall.Trigger;
 /// </summary>
 public static class ConfigSerializer
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = ConfigLoader.DocumentOptions.CommentHandling,
-        AllowTrailingCommas = ConfigLoader.DocumentOptions.AllowTrailingCommas,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
-    };
+    // Gemeinsame Optionen (Spec 0020): identisch fuer Core, Trigger und Plugins.
+    private static readonly JsonSerializerOptions Options = ConfigJson.Options;
 
     /// <summary>Serializes an <see cref="AppConfig"/> to JSON (camelCase, indented).</summary>
     public static string Serialize(AppConfig config)

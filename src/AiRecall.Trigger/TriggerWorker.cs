@@ -89,6 +89,9 @@ public sealed class TriggerWorker : IDisposable
         _hwndDedup = new HwndDedup(stateFile);
 
         _appReaderRegistry = appReaderRegistry ?? LoadAppReaderRegistry();
+        // Plugin-Settings aus der Config in die lebenden Plugin-Instanzen laden
+        // (Spec 0020 §Plugin-Settings).
+        AppReaderSettingsBridge.LoadIntoPlugins(_appReaderRegistry, _config, _logger);
         _conversionWorker = conversionWorker;
     }
 

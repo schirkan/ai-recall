@@ -1,4 +1,6 @@
-using System.ComponentModel;
+using System.Text.Json;
+
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Trigger;
 using Serilog;
@@ -6,19 +8,28 @@ using Serilog;
 namespace AiRecall.TrayApp.Windows;
 
 /// <summary>
-/// Modal settings editor window (Spec 0009). TreeView auf der linken Seite
+/// Modal settings editor window (Spec 0009, Spec 0020). TreeView auf der linken Seite
 /// mit allen Config-Sektionen (Top-Level + Sub-Sections). Rechte Seite:
-/// dynamisch generierte Form mit Type-spezifischen Editoren (bool/int/string/
-/// enum/List) aus <see cref="PropertyEditorFactory"/>.
-///
-/// Save: ConfigSerializer.SaveAtomic + Hot-Reload-Callback. Cancel verwirft
-/// die im Dialog gemachten Änderungen. Reload verwirft und lädt aus Disk.
+/// das Settings-Formular der jeweiligen Sektion.
+/// <para>
+/// Core-Sektionen (Capture, Audio, Transcription, Trigger, …) werden generisch
+/// ueber <see cref="SettingsPanelBuilder"/> gerendert. Plugin-Sektionen (Teams,
+/// Outlook, …) liefert das Plugin selbst — ueber
+/// <see cref="IAppReaderSettingsPanelProvider"/> oder, falls das Plugin keine
+/// eigene UI mitbringt, ebenfalls generisch.
+/// </para>
+/// <para>
+/// Save: Plugin-Settings zurueckschreiben, <see cref="ConfigSerializer.SaveAtomic"/>
+/// (eine einzige User-Config-Datei) + Hot-Reload-Callback. Cancel verwirft die
+/// im Dialog gemachten Aenderungen. Reload verwirft und laedt aus Disk.
+/// </para>
 /// </summary>
 public sealed class SettingsDialog : Form
 {
     private readonly AppConfig _originalConfig;
-    private readonly AppConfig _workingConfig;
+    private AppConfig _workingConfig;
     private readonly Action<AppConfig>? _onSave;
+    private readonly AppReaderRegistry? _registry;
     private readonly SplitContainer _split;
     private readonly TreeView _tree;
     private readonly Panel _editorPanel;
@@ -26,15 +37,21 @@ public sealed class SettingsDialog : Form
     private readonly Button _saveButton;
     private readonly Button _cancelButton;
     private readonly Button _reloadButton;
-    private readonly Dictionary<string, Control> _editors = new(StringComparer.OrdinalIgnoreCase);
     private ConfigSectionDescriptor? _activeSection;
+    private SettingsPanel? _activePanel;
+    private IAppReaderSettingsProvider? _activeProvider;
+    private object? _activePluginWorkingCopy;
 
-    public SettingsDialog(AppConfig config, Action<AppConfig>? onSave = null)
+    public SettingsDialog(
+        AppConfig config,
+        Action<AppConfig>? onSave = null,
+        AppReaderRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         _originalConfig = config;
         _workingConfig = DeepClone(config);
         _onSave = onSave;
+        _registry = registry;
 
         Text = "AiRecall — Settings";
         Width = 900;
@@ -87,16 +104,9 @@ public sealed class SettingsDialog : Form
         };
         _split.Panel2.Controls.Add(_editorPanel);
 
-        // Bug-Bash 2026-07-06 I-16: Wenn der User den Splitter zieht oder
-        // das Fenster resized, muessen die Editoren ihre Breite mit-anpassen.
-        // Resize auf _editorPanel reicht, weil SplitContainer seine Panels
-        // bei Splitter-Move ebenfalls resized.
-        _split.SplitterMoved += (_, _) => RelayoutEditors();
-        _editorPanel.Resize += (_, _) => RelayoutEditors();
-
         // Bug-Bash 2026-07-06 I-19: StatusBar + Buttons liegen jetzt im
         // split.Panel2 (docked Bottom), nicht mehr im Form selbst. Vorher
-        // ueberlappte das ButtonPanel (Dock=Bottom, z-order-top) den
+        // ueberlappte das Button-Panel (Dock=Bottom, z-order-top) den
         // Resize-Handle unten-rechts. Im SplitContainer ist der Resize-
         // Grip des Forms jetzt unter dem Panel1, nicht unter den Buttons.
         _statusLabel = new ToolStripStatusLabel();
@@ -132,7 +142,13 @@ public sealed class SettingsDialog : Form
     {
         _tree.Nodes.Clear();
         _activeSection = null;
-        var sections = ConfigSchemaReflection.GetTopLevelSections(_workingConfig);
+        _activePanel = null;
+        _activeProvider = null;
+        _activePluginWorkingCopy = null;
+
+        // Registry liefert die Plugin-Sektionen — der Core kennt die
+        // plugin-spezifischen Settings-Klassen nicht (Spec 0020).
+        var sections = ConfigSchemaReflection.GetTopLevelSections(_workingConfig, _registry);
         foreach (var section in sections)
         {
             var node = BuildTreeNode(section);
@@ -161,169 +177,91 @@ public sealed class SettingsDialog : Form
     {
         if (e.Node?.Tag is not ConfigSectionDescriptor section) return;
 
-        // Erst Edits der VORHER sichtbaren Sektion in _workingConfig übernehmen,
-        // damit sie bei Save nicht verloren gehen.
+        // Erst Edits der VORHER sichtbaren Sektion uebernehmen, damit sie
+        // bei Save nicht verloren gehen.
         if (_activeSection is not null && !ReferenceEquals(_activeSection, section))
         {
-            ApplyEditorsToSection(_activeSection);
+            ApplyActiveSection();
         }
         _activeSection = section;
         RenderSection(section);
     }
 
+    /// <summary>
+    /// Rendert die Sektion: Plugin-Sektionen ueber die plugin-eigene UI,
+    /// Core-Sektionen generisch.
+    /// </summary>
     private void RenderSection(ConfigSectionDescriptor section)
     {
         _editorPanel.Controls.Clear();
-        _editors.Clear();
+        _activePanel = null;
+        _activeProvider = null;
+        _activePluginWorkingCopy = null;
 
-        // Layout-Konstanten. Statt fixer Pixel-X-Offsets berechnen wir
-        // Label-Spalte und Editor-Spalte relativ zur aktuellen Panel-Breite,
-        // damit beim Splitter-Drag oder Fenster-Resize nichts ueberlappt.
-        // Bug-Bash 2026-07-06 I-16: Editor-Spalte war fix 360 px breit, ragte
-        // bei grosser rechter Seite in Leere und war bei kleiner rechts
-        // abgeschnitten.
-        // Bug-Bash 2026-07-06 I-25: Description-Label unter dem Editor.
-        // Bug-Bash 2026-07-06 I-26+UE: Variable Zeilenhoehe. Vorher war
-        // rowHeight=32 fix, aber der Editor ist hoeher (26 px) plus die
-        // optionale Description (16 px) ueberlappte mit der naechsten Zeile.
-        // Jetzt berechnet jede Zeile ihren eigenen Anteil.
-        const int padding = 12;
-        const int labelColWidth = 200;
-        const int editorMinWidth = 240;
-        const int editorHeight = 26;
-        const int labelVOffset = 4; // Label sitzt leicht unterhalb der Editor-Oberkante
-        const int descGap = 2;       // Padding zwischen Editor und Description
-        const int descHeight = 16;   // 1-zeilige Description
-        const int rowGap = 10;       // Padding zwischen Zeilen-Ende und naechstem Label
+        var provider = FindPluginProvider(section);
+        Control panel;
 
-        int y = 8;
-        var labelFont = new Font(Font, FontStyle.Bold);
-        var labelX = padding;
-        var editorX = labelX + labelColWidth + padding;
-        var editorWidth = Math.Max(editorMinWidth, _editorPanel.ClientSize.Width - editorX - padding);
-
-        // Section-Header
-        var header = new Label
+        if (provider is not null)
         {
-            Text = section.DisplayName,
-            Font = new Font(Font.FontFamily, 12, FontStyle.Bold),
-            Location = new Point(labelX, y),
-            AutoSize = true
-        };
-        _editorPanel.Controls.Add(header);
-        y += 30;
+            // Arbeitskopie: Cancel verwirft die Aenderungen, Save schreibt
+            // sie in die lebende Plugin-Instanz zurueck.
+            var workingCopy = AppReaderSettings.CloneInstance(provider.SettingsInstance);
+            _activePluginWorkingCopy = workingCopy;
+            _activeProvider = provider;
 
-        // Properties
-        foreach (var prop in section.Properties)
-        {
-            var info = PropertyEditorFactory.GetEditor(prop, section.Instance);
-            var hasDesc = !string.IsNullOrWhiteSpace(prop.Description);
-
-            // Label
-            var lbl = new Label
-            {
-                Text = prop.Name + ":",
-                Location = new Point(labelX, y + labelVOffset),
-                Width = labelColWidth,
-                Font = labelFont
-            };
-            _editorPanel.Controls.Add(lbl);
-
-            // Editor — mit fester Mindesthoehe, damit's anklickbar ist
-            var editor = CreateEditor(info, prop);
-            editor.Location = new Point(editorX, y);
-            editor.Width = editorWidth;
-            editor.Height = editorHeight;
-            editor.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            _editorPanel.Controls.Add(editor);
-            _editors[prop.Name] = editor;
-
-            // Description (Bug-Bash 2026-07-06 I-25): kleiner grauer Text unter
-            // dem Editor, gelesen aus [Description]-Attribut der Property.
-            // Fallback: nichts anzeigen.
-            int descY = y + editorHeight + descGap;
-            if (hasDesc)
-            {
-                var descLbl = new Label
-                {
-                    Text = prop.Description!,
-                    Location = new Point(editorX, descY),
-                    Width = editorWidth,
-                    Height = descHeight,
-                    ForeColor = SystemColors.GrayText,
-                    Font = new Font(Font.FontFamily, Font.Size - 1),
-                    AutoEllipsis = true
-                };
-                _editorPanel.Controls.Add(descLbl);
-            }
-
-            // Naechste Zeile: nach Editor + optionaler Description + Padding
-            y += editorHeight + (hasDesc ? descGap + descHeight : 0) + rowGap;
+            panel = provider is IAppReaderSettingsPanelProvider uiProvider
+                ? uiProvider.CreateSettingsPanel(workingCopy)
+                : SettingsPanelBuilder.Create(workingCopy, provider.SettingsDisplayName);
         }
+        else
+        {
+            panel = SettingsPanelBuilder.Create(section.Instance, section.DisplayName);
+        }
+
+        panel.Dock = DockStyle.Fill;
+        _editorPanel.Controls.Add(panel);
+        if (panel is SettingsPanel generic) _activePanel = generic;
     }
 
     /// <summary>
-    /// Editor-Panel neu layouten, wenn das Form skaliert wird (Splitter
-    /// bewegt, Fenster resized). Labels bleiben linksbuendig fix, Editoren
-    /// dehnen sich rechts mit.
+    /// Findet den Plugin-Provider zu einer Section. Plugin-Sektionen liegen
+    /// unter "appReader.&lt;key&gt;"; der Key kommt vom Plugin (Spec 0020).
     /// </summary>
-    private void RelayoutEditors()
+    private IAppReaderSettingsProvider? FindPluginProvider(ConfigSectionDescriptor section)
     {
-        if (_activeSection is null) return;
-        // Werte muessen mit RenderSection synchron sein (Bug-Bash 2026-07-06
-        // I-26+UE: variable Zeilenhoehe).
-        const int padding = 12;
-        const int labelColWidth = 200;
-        const int editorMinWidth = 240;
-        const int editorHeight = 26;
-        const int labelVOffset = 4;
-        const int descGap = 2;
-        const int descHeight = 16;
-        const int rowGap = 10;
-        const int headerHeight = 30;
-        const int startY = 8;
+        if (_registry is null) return null;
+        if (!section.Path.StartsWith("appReader.", StringComparison.OrdinalIgnoreCase)) return null;
 
-        int editorX = padding + labelColWidth + padding;
-        int editorWidth = Math.Max(editorMinWidth, _editorPanel.ClientSize.Width - editorX - padding);
+        var key = section.Path["appReader.".Length..];
+        return _registry.SettingsProviders
+            .FirstOrDefault(p => string.Equals(p.SettingsKey, key, StringComparison.OrdinalIgnoreCase));
+    }
 
-        int y = startY;
-        // Index 0 ist der Header
-        if (_editorPanel.Controls.Count > 0)
+    /// <summary>
+    /// Uebernimmt die Edits der aktuell sichtbaren Sektion.
+    /// Plugin-Sektionen: Arbeitskopie zurueck in die Plugin-Instanz schreiben.
+    /// Core-Sektionen: generisches Panel wendet die Edits an.
+    /// </summary>
+    private void ApplyActiveSection()
+    {
+        if (_activeProvider is not null)
         {
-            _editorPanel.Controls[0].Location = new Point(padding, y);
-            y += headerHeight;
-        }
-        int idx = 1;
-        foreach (var prop in _activeSection.Properties)
-        {
-            if (idx >= _editorPanel.Controls.Count) break;
-            var hasDesc = !string.IsNullOrWhiteSpace(prop.Description);
-
-            // Label
-            var lbl = _editorPanel.Controls[idx];
-            lbl.Location = new Point(padding, y + labelVOffset);
-            idx++;
-
-            // Editor
-            if (idx >= _editorPanel.Controls.Count) break;
-            var editor = _editorPanel.Controls[idx];
-            editor.Location = new Point(editorX, y);
-            editor.Width = editorWidth;
-            idx++;
-
-            // Description (optional)
-            if (hasDesc
-                && idx < _editorPanel.Controls.Count
-                && _editorPanel.Controls[idx] is Label nextLabel)
+            if (_activePluginWorkingCopy is null) return;
+            try
             {
-                nextLabel.Location = new Point(editorX, y + editorHeight + descGap);
-                nextLabel.Width = editorWidth;
-                idx++;
+                var node = JsonSerializer.SerializeToNode(_activePluginWorkingCopy, ConfigJson.Options);
+                _activeProvider.LoadSettings(node);
             }
-
-            // Naechste Zeile
-            y += editorHeight + (hasDesc ? descGap + descHeight : 0) + rowGap;
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "SettingsDialog: could not apply plugin settings for {Key}",
+                    _activeProvider.SettingsKey);
+            }
+            return;
         }
+
+        _activePanel?.ApplyEdits((prop, ex) =>
+            Log.Warning(ex, "Could not parse value for property {Property}", prop));
     }
 
     /// <summary>
@@ -348,63 +286,20 @@ public sealed class SettingsDialog : Form
         }
     }
 
-    private static Control CreateEditor(PropertyEditorFactory.EditorInfo info, PropertyDescriptor prop)
-    {
-        switch (info.Kind)
-        {
-            case PropertyEditorFactory.EditorKind.CheckBox:
-                // Bug-Bash 2026-07-06 I-26: fuer Nullable<bool> mit Wert=null
-                // liefert PropertyEditorFactory.DisplayText="null". bool.Parse
-                // wirft dann. "null" => unchecked, "true"/"false" => normal.
-                var cb = new CheckBox
-                {
-                    Checked = info.DisplayText.Equals("true", StringComparison.OrdinalIgnoreCase),
-                    Text = "Enabled"
-                };
-                return cb;
-
-            case PropertyEditorFactory.EditorKind.ComboBox:
-                var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-                var enumType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-                // Nullable<Enum> hat "null" als erlaubten Wert (siehe PropertyEditorFactory).
-                if (Nullable.GetUnderlyingType(prop.PropertyType) is not null) combo.Items.Add("null");
-                foreach (var name in Enum.GetNames(enumType)) combo.Items.Add(name);
-                combo.SelectedItem = info.DisplayText;
-                return combo;
-
-            case PropertyEditorFactory.EditorKind.TextBox:
-                // Bug-Bash 2026-07-06 I-UE: Multiline=false, aber Hoehe explizit
-                // auf Default lassen — RenderSection setzt 26 px. Wir geben
-                // hier nur den Default-Text mit.
-                return new TextBox { Text = info.DisplayText, BorderStyle = BorderStyle.Fixed3D };
-
-            case PropertyEditorFactory.EditorKind.ListStringTextBox:
-                return new TextBox
-                {
-                    Text = info.DisplayText,
-                    PlaceholderText = "comma-separated values",
-                    BorderStyle = BorderStyle.Fixed3D
-                };
-
-            case PropertyEditorFactory.EditorKind.ReadOnly:
-            default:
-                return new TextBox
-                {
-                    Text = info.DisplayText,
-                    ReadOnly = true,
-                    BackColor = SystemColors.Control,
-                    BorderStyle = BorderStyle.Fixed3D
-                };
-        }
-    }
-
     private void OnSaveClicked(object? sender, EventArgs e)
     {
         try
         {
-            // Edits der aktuell sichtbaren Sektion übernehmen (andere Sections
-            // wurden bereits beim TreeView-Wechsel in OnTreeNodeSelected übernommen).
-            if (_activeSection is not null) ApplyEditorsToSection(_activeSection);
+            // Edits der aktuell sichtbaren Sektion uebernehmen (andere Sections
+            // wurden bereits beim TreeView-Wechsel in OnTreeNodeSelected uebernommen).
+            ApplyActiveSection();
+
+            // Plugin-Settings in die Config uebernehmen: die Datei bleibt
+            // zentral (eine User-Config), die Teilbaeume kommen von den Plugins.
+            if (_registry is not null)
+            {
+                AppReaderSettingsBridge.SaveFromPlugins(_registry, _workingConfig, Log.Logger);
+            }
 
             // Save atomic to user-config path
             var userPath = UserConfigLocator.GetUserConfigPath();
@@ -424,58 +319,20 @@ public sealed class SettingsDialog : Form
         }
     }
 
-    private void ApplyEditorsToSection(ConfigSectionDescriptor section)
-    {
-        foreach (var prop in section.Properties)
-        {
-            if (!_editors.TryGetValue(prop.Name, out var control)) continue;
-            var info = PropertyEditorFactory.GetEditor(prop, section.Instance);
-            if (info.Parser is null) continue;
-
-            try
-            {
-                var raw = ReadEditorValue(control, info.Kind);
-                var value = info.Parser(raw);
-                prop.SetValue(section.Instance, value);
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Could not parse value for {Section}.{Property}", section.Name, prop.Name);
-            }
-        }
-    }
-
-    private static string ReadEditorValue(Control control, PropertyEditorFactory.EditorKind kind)
-    {
-        return kind switch
-        {
-            PropertyEditorFactory.EditorKind.CheckBox => ((CheckBox)control).Checked ? "true" : "false",
-            PropertyEditorFactory.EditorKind.ComboBox => ((ComboBox)control).SelectedItem?.ToString() ?? "",
-            PropertyEditorFactory.EditorKind.TextBox or
-            PropertyEditorFactory.EditorKind.ListStringTextBox => ((TextBox)control).Text,
-            _ => ""
-        };
-    }
-
     private void ReloadFromDisk()
     {
         var fresh = UserConfigLocator.LoadOrDefault(msg => Log.Warning("Config: {Msg}", msg));
-        // Mutate _workingConfig in-place (keep reference)
-        CopyInto(fresh, _workingConfig);
+        // Arbeits-Konfiguration komplett ersetzen (alle Sektionen, inkl.
+        // Audio/Transcription/App — die CopyInto-Helferliste war unvollstaendig).
+        _workingConfig = fresh;
+        // Plugin-Instanzen ebenfalls neu laden.
+        if (_registry is not null)
+        {
+            AppReaderSettingsBridge.LoadIntoPlugins(_registry, fresh, Log.Logger);
+        }
         PopulateTree();
         if (_tree.Nodes.Count > 0) _tree.SelectedNode = _tree.Nodes[0];
         UpdateStatus();
-    }
-
-    private static void CopyInto(AppConfig src, AppConfig dst)
-    {
-        dst.Capture = src.Capture;
-        dst.ScreenRecorder = src.ScreenRecorder;
-        dst.Ocr = src.Ocr;
-        dst.Logging = src.Logging;
-        dst.AppReader = src.AppReader;
-        dst.Trigger = src.Trigger;
-        dst.Conversion = src.Conversion;
     }
 
     private static AppConfig DeepClone(AppConfig src)

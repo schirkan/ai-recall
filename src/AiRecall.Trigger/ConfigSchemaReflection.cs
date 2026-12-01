@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Reflection;
+using AiRecall.AppReader.Base;
+using AiRecall.Core.Audio;
 using AiRecall.Core.Configuration;
+using AiRecall.Transcription;
 
 namespace AiRecall.Trigger;
 
@@ -31,6 +34,13 @@ public sealed class ConfigSectionDescriptor
 
     /// <summary>Editable properties (filtered: only public, non-indexed, writable).</summary>
     public IReadOnlyList<PropertyDescriptor> Properties { get; }
+
+    /// <summary>
+    /// Erzeugt eine Kopie dieser Section mit zusaetzlichen Sub-Sections
+    /// (z. B. die Plugin-Sektionen unter "App Reader", Spec 0020).
+    /// </summary>
+    public ConfigSectionDescriptor WithSubSections(IReadOnlyList<ConfigSectionDescriptor> subSections)
+        => new(Name, DisplayName, Path, SectionType, Instance, subSections, Properties);
 
     public ConfigSectionDescriptor(
         string name,
@@ -72,7 +82,9 @@ public static class ConfigSchemaReflection
     /// weder Property (wegen IsExpandableConfigType) noch SubSection (harte
     /// Liste). Jetzt: rekursiv.
     /// </summary>
-    public static IReadOnlyList<ConfigSectionDescriptor> GetTopLevelSections(AppConfig config)
+    public static IReadOnlyList<ConfigSectionDescriptor> GetTopLevelSections(
+        AppConfig config,
+        AppReaderRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         var sections = new List<ConfigSectionDescriptor>();
@@ -81,11 +93,39 @@ public static class ConfigSchemaReflection
         sections.Add(BuildSection(config.ScreenRecorder, "Screen Recorder", "screenRecorder", typeof(ScreenRecorderConfig), parentPath: null));
         sections.Add(BuildSection(config.Ocr, "OCR", "ocr", typeof(OcrConfig), parentPath: null));
         sections.Add(BuildSection(config.Logging, "Logging", "logging", typeof(LoggingConfig), parentPath: null));
-        sections.Add(BuildSection(config.AppReader, "App Reader", "appReader", typeof(AppReaderConfig), parentPath: null));
+        sections.Add(BuildSection(config.Audio, "Audio", "audio", typeof(AudioConfig), parentPath: null));
+        sections.Add(BuildSection(config.Transcription, "Transcription", "transcription", typeof(TranscriptionConfig), parentPath: null));
+        sections.Add(BuildSection(config.App, "App", "app", typeof(AppSettings), parentPath: null));
+        sections.Add(BuildAppReaderSection(config, registry));
         sections.Add(BuildSection(config.Trigger, "Trigger", "trigger", typeof(TriggerConfig), parentPath: null));
         sections.Add(BuildSection(config.Conversion, "Conversion", "conversion", typeof(ConversionConfig), parentPath: null));
 
         return sections;
+    }
+
+    /// <summary>
+    /// "App Reader"-Section inklusive der Plugin-Sektionen (Spec 0020).
+    /// Die Plugin-Sektionen kommen aus dem Registry — der Core kennt die
+    /// konkreten Settings-Klassen der Plugins nicht.
+    /// </summary>
+    private static ConfigSectionDescriptor BuildAppReaderSection(AppConfig config, AppReaderRegistry? registry)
+    {
+        var appReader = BuildSection(config.AppReader, "App Reader", "appReader", typeof(AppReaderConfig), parentPath: null);
+        if (registry is null) return appReader;
+
+        var pluginSections = registry.SettingsProviders
+            .GroupBy(p => p.SettingsKey, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .Select(p => BuildSection(
+                p.SettingsInstance,
+                p.SettingsDisplayName,
+                p.SettingsKey,
+                p.SettingsType,
+                parentPath: "appReader"))
+            .ToList();
+
+        if (pluginSections.Count == 0) return appReader;
+        return appReader.WithSubSections(appReader.SubSections.Concat(pluginSections).ToList());
     }
 
     /// <summary>
@@ -94,12 +134,12 @@ public static class ConfigSchemaReflection
     /// Bug-Bash 2026-07-06 I-18: jetzt rekursiv, da Sub-Sections selbst
     /// weitere Sub-Sections haben koennen.
     /// </summary>
-    public static ConfigSectionDescriptor? FindByPath(AppConfig config, string path)
+    public static ConfigSectionDescriptor? FindByPath(AppConfig config, string path, AppReaderRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        foreach (var section in GetTopLevelSections(config))
+        foreach (var section in GetTopLevelSections(config, registry))
         {
             var hit = FindRecursive(section, path);
             if (hit is not null) return hit;
@@ -128,7 +168,7 @@ public static class ConfigSchemaReflection
     /// Pfad der Parent-Section (z. B. <c>"appReader"</c>). Bei Top-Level
     /// Sections <c>null</c> — dann wird <paramref name="name"/> als Pfad verwendet.
     /// </param>
-    private static ConfigSectionDescriptor BuildSection(
+    public static ConfigSectionDescriptor BuildSection(
         object instance, string displayName, string name, Type sectionType, string? parentPath)
     {
         var path = parentPath is null ? name : parentPath + "." + name;

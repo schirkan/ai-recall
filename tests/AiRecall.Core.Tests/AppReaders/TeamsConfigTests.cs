@@ -1,11 +1,13 @@
 using System.Text.Json;
+using AiRecall.AppReader.Teams;
 using AiRecall.Core.Configuration;
 
 namespace AiRecall.Core.Tests.AppReaders;
 
 /// <summary>
-/// Tests fuer <see cref="TeamsConfig"/> (Spec 0011, Cluster 1).
-/// Defaults, JSON-Deserialisierung und Robustheit gegen fehlende Sektion.
+/// Tests fuer <see cref="TeamsConfig"/> (Spec 0011, Cluster 1, Spec 0020).
+/// Defaults, JSON-Deserialisierung und der neue Plugin-Settings-Vertrag:
+/// die Klasse liegt im Plugin, der Core kennt sie nicht.
 /// </summary>
 public class TeamsConfigTests
 {
@@ -19,7 +21,7 @@ public class TeamsConfigTests
         Assert.True(cfg.UseCdpIfAvailable,      "CDP opt-in default on");
         Assert.Equal("http://localhost:9222", cfg.CdpEndpoint);
         Assert.Equal(1500,   cfg.CdpTimeoutMs);
-        Assert.Equal("Auto", cfg.PreferredStrategy);
+        Assert.Equal(TeamsPreferredStrategy.Auto, cfg.PreferredStrategy);
         Assert.Equal(0,      cfg.PollIntervalSeconds);
         Assert.NotNull(cfg.SkipChatPatterns);
         Assert.Empty(cfg.SkipChatPatterns);
@@ -44,7 +46,7 @@ public class TeamsConfigTests
         }
         """;
 
-        var cfg = JsonSerializer.Deserialize<TeamsConfig>(json);
+        var cfg = JsonSerializer.Deserialize<TeamsConfig>(json, ConfigJson.Options);
 
         Assert.NotNull(cfg);
         Assert.False(cfg!.Enabled);
@@ -52,7 +54,7 @@ public class TeamsConfigTests
         Assert.False(cfg.UseCdpIfAvailable);
         Assert.Equal("http://localhost:9333",   cfg.CdpEndpoint);
         Assert.Equal(2500,                      cfg.CdpTimeoutMs);
-        Assert.Equal("Uia",                     cfg.PreferredStrategy);
+        Assert.Equal(TeamsPreferredStrategy.Uia, cfg.PreferredStrategy);
         Assert.Equal(60,                        cfg.PollIntervalSeconds);
         Assert.Equal(new[] { "Meeting", "Status Bot" }, cfg.SkipChatPatterns);
         Assert.Equal(new[] { "Alice", "Bob" },           cfg.IncludeSenderPatterns);
@@ -61,22 +63,30 @@ public class TeamsConfigTests
     [Fact]
     public void Deserialize_EmptyObject_UsesDefaults()
     {
-        var cfg = JsonSerializer.Deserialize<TeamsConfig>("{}")!;
+        var cfg = JsonSerializer.Deserialize<TeamsConfig>("{}", ConfigJson.Options)!;
 
         Assert.True(cfg.Enabled);
         Assert.Equal(512,    cfg.MaxContentKB);
         Assert.True(cfg.UseCdpIfAvailable);
-        Assert.Equal("Auto", cfg.PreferredStrategy);
+        Assert.Equal(TeamsPreferredStrategy.Auto, cfg.PreferredStrategy);
     }
 
     [Fact]
-    public void AppReaderConfig_ContainsTeamsSubConfig()
+    public void Core_KenntKeinePluginSettingsKlasse_PluginLiefertSie()
     {
+        // Spec 0020: der Core definiert KEINE plugin-spezifischen Settings-
+        // Klassen. AppReaderConfig kennt nur noch den JSON-Bag.
         var cfg = new AppReaderConfig();
-        Assert.NotNull(cfg.Teams);
-        Assert.IsType<TeamsConfig>(cfg.Teams);
-        Assert.True(cfg.Teams.Enabled);
-        Assert.Equal("Auto", cfg.Teams.PreferredStrategy);
+        Assert.Empty(cfg.PluginSettings);
+
+        // Das Plugin liefert seine Settings ueber das Provider-Interface.
+        var reader = new TeamsAppReader();
+        var provider = reader.Settings;
+        Assert.NotNull(provider);
+        Assert.Equal("teams", provider!.SettingsKey);
+        Assert.Equal("Teams", provider.SettingsDisplayName);
+        Assert.Equal(typeof(TeamsConfig), provider.SettingsType);
+        Assert.IsType<TeamsConfig>(provider.SettingsInstance);
     }
 
     [Fact]

@@ -1,17 +1,17 @@
 using System;
 
-namespace AiRecall.AppReader.Teams;
+namespace AiRecall.AppReader.Base;
 
 /// <summary>
-/// Snapshot der aktuellen Teams-Meeting-Anwesenheit (Spec 0013 v0.3 §1).
+/// Snapshot der aktuellen Meeting-Anwesenheit (Spec 0013 v0.3 §1, Spec 0020).
 /// Wird vom <c>MeetingPresencePoller</c> in <c>AiRecall.Trigger</c> zyklisch
 /// abgefragt (Polling-API). <see cref="IsActive"/> ist die einzige
 /// "harte" Aussage; Topic/WindowTitle/ChatIdShort sind nur befuellt,
 /// wenn <see cref="IsActive"/> true ist.
 /// </summary>
-/// <param name="IsActive">true, wenn ein Teams-Meeting-Fenster erkannt wurde.</param>
+/// <param name="IsActive">true, wenn ein Meeting-Fenster erkannt wurde.</param>
 /// <param name="Topic">Anzeige-Name des Meetings (best-effort, kann null sein).</param>
-/// <param name="WindowTitle">Vollstaendiger MainWindowTitle des Teams-Prozesses.</param>
+/// <param name="WindowTitle">Vollstaendiger MainWindowTitle des Meeting-Prozesses.</param>
 /// <param name="ChatIdShort">Kurz-ID (8 Zeichen) des Meeting-Chats fuer Datei-Naming.</param>
 public sealed record MeetingPresenceSnapshot(
     bool IsActive,
@@ -21,7 +21,7 @@ public sealed record MeetingPresenceSnapshot(
 
 /// <summary>
 /// EventArgs fuer <c>MeetingPresencePoller.PresenceChanged</c>.
-/// Wird nur an Edge-Transitions (inactive&lt;-&gt;active) gefeuert,
+/// Wird nur an Edge-Transitions (inactive<->active) gefeuert,
 /// nicht bei jedem Poll-Tick. <see cref="DetectedAt"/> ist UTC.
 /// </summary>
 /// <param name="IsActive">Neuer Anwesenheits-State.</param>

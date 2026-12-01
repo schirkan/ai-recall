@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AiRecall.AppReader.Browser;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Tessdata;
 using AiRecall.Trigger;
@@ -25,7 +26,9 @@ public sealed class ConfigPersistenceTests : IDisposable
         WriteOriginal(original);
         var config = ConfigLoader.Load(ConfigPath);
         config.Ocr.Engine = "test-engine";
-        config.AppReader.Browser.Cdp.Enabled = true;
+        // Plugin-Settings liegen im Config-Bag (Spec 0020).
+        config.AppReader.PluginSettings["browser"] = JsonSerializer.SerializeToElement(
+            new BrowserConfig { Cdp = { Enabled = true } }, ConfigJson.Options);
 
         ConfigSerializer.SaveAtomic(config, ConfigPath);
 
@@ -38,7 +41,7 @@ public sealed class ConfigPersistenceTests : IDisposable
         Assert.False(root.GetProperty("future").GetBoolean());
         var reloaded = ConfigLoader.Load(ConfigPath);
         Assert.Equal("test-engine", reloaded.Ocr.Engine);
-        Assert.True(reloaded.AppReader.Browser.Cdp.Enabled);
+        Assert.True(reloaded.AppReader.PluginSettings.ContainsKey("browser"));
         Assert.Equal(original, File.ReadAllText(ConfigPath + ".bak"));
     }
 

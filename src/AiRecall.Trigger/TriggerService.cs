@@ -49,6 +49,8 @@ public sealed class TriggerService : ITriggerService
     private readonly bool _ownsConversionWorker;
     private readonly MeetingTrigger? _meetingTrigger;
     private readonly bool _ownsMeetingTrigger;
+    private readonly AppReaderRegistry _appReaderRegistry;
+    private readonly IMeetingPresenceSource? _presenceSource;
 
     private bool _isRunning;
     private bool _disposed;
@@ -60,10 +62,19 @@ public sealed class TriggerService : ITriggerService
         bool enableWinEventHook = true,
         bool enableHeartbeat = true,
         ConversionWorker? conversionWorker = null,
-        MeetingTrigger? meetingTrigger = null)
+        MeetingTrigger? meetingTrigger = null,
+        IMeetingPresenceSource? presenceSource = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        // AppReader-Registry: entweder injiziert oder aus der Config laden.
+        // Die Registry liefert die Meeting-Quelle (Plugin-Capability) — der
+        // Trigger kennt dadurch keine plugin-spezifischen Klassen (Spec 0020).
+        _appReaderRegistry = appReaderRegistry ?? AppReaderRegistry.LoadFromConfig(_config, _logger);
+        AppReaderSettingsBridge.LoadIntoPlugins(_appReaderRegistry, _config, _logger);
+        // Presence-Quelle: injiziert (Tests) oder aus dem Registry (Produktion).
+        _presenceSource = presenceSource ?? _appReaderRegistry.MeetingPresenceSource;
 
         _channel = Channel.CreateUnbounded<TriggerEvent>(new UnboundedChannelOptions
         {
@@ -152,7 +163,7 @@ public sealed class TriggerService : ITriggerService
         }
         else
         {
-            var defaultTrigger = MeetingTriggerFactory.TryCreateDefault(_config, _logger);
+            var defaultTrigger = MeetingTriggerFactory.TryCreateDefault(_config, _logger, _presenceSource);
             if (defaultTrigger is not null)
             {
                 _meetingTrigger = defaultTrigger;
@@ -160,7 +171,7 @@ public sealed class TriggerService : ITriggerService
             }
         }
 
-        _worker = new TriggerWorker(_channel.Reader, _config, _logger, appReaderRegistry, _conversionWorker);
+        _worker = new TriggerWorker(_channel.Reader, _config, _logger, _appReaderRegistry, _conversionWorker);
     }
 
     /// <inheritdoc />
@@ -208,8 +219,8 @@ public sealed class TriggerService : ITriggerService
         _winEventHook?.Start();
         _heartbeat?.Start();
         _periodicCapture?.Start();
-        _meetingTrigger?.Start(_config.AppReader.Teams, enablePolling:
-            _config.AppReader.Teams.Enabled && _config.AppReader.Teams.AutoRecordMeetings);
+        _meetingTrigger?.Start(_presenceSource, enablePolling:
+            _presenceSource is { Enabled: true, AutoRecordMeetings: true });
         _isRunning = true;
         _logger.Information(
             "TriggerService started (WinEventHook={Hook}, Heartbeat={Hb} @ {HbSec}s, PeriodicCapture={Pc} @ {PcMs}ms)",

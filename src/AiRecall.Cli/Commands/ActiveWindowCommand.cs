@@ -133,7 +133,7 @@ internal static class ActiveWindowCommand
         AppReaderResult? appReaderResult = null;
         if (config.AppReader.Enabled)
         {
-            var registry = AppReaderRegistry.LoadFromDirectory(ResolvePluginDir(config.AppReader.PluginPath), logger);
+            var registry = AppReaderRegistry.LoadFromConfig(config, logger);
             appReaderResult = registry.TryRead(window, new AppReaderContext { Config = config, Logger = logger });
         }
 

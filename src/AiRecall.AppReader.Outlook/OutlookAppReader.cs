@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Models;
@@ -43,7 +44,7 @@ namespace AiRecall.AppReader.Outlook;
 /// Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
-public sealed class OutlookAppReader : AppReaderBase
+public sealed class OutlookAppReader : AppReaderBase<OutlookConfig>, IAppReaderSettingsPanelProvider
 {
     /// <summary>Outlook-Prozessname (case-insensitive fuer <see cref="MatchesProcess"/>).</summary>
     public const string OutlookProcessName = "OUTLOOK";
@@ -82,6 +83,21 @@ public sealed class OutlookAppReader : AppReaderBase
 
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { OutlookProcessName };
     public override string DisplayName => "Outlook (COM + Mail-Log)";
+
+    /// <inheritdoc />
+    public override string SettingsKey => "outlook";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "Outlook";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(
+            settingsInstance,
+            SettingsDisplayName,
+            "Ordner werden beim Polling gescannt; 'maxItemsPerSweep' begrenzt die Menge je Durchlauf, " +
+            "'bodyTruncateKB' die Laenge der gespeicherten Mail.");
+
     public override bool SupportsBackgroundPolling => true;
 
     // ============================================================
@@ -90,7 +106,7 @@ public sealed class OutlookAppReader : AppReaderBase
 
     public override AppReaderResult? Read(WindowInfo window, AppReaderContext context)
     {
-        var cfg = context.Config.AppReader.Outlook;
+        var cfg = PluginSettings;
         try
         {
             // 1) Aktiver Inspector-Modus (Mail gerade offen)
@@ -124,7 +140,7 @@ public sealed class OutlookAppReader : AppReaderBase
 
     public override void OnPoll(AppReaderContext context)
     {
-        var cfg = context.Config.AppReader.Outlook;
+        var cfg = PluginSettings;
 
         // Throttle (internes Lock, nie blockierend)
         lock (_gate)

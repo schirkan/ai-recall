@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Models;
 
@@ -12,10 +13,21 @@ namespace AiRecall.AppReader.Notepad;
 /// Spart Tesseract-OCR (~500 ms/Capture) und liefert 100% korrekten Text
 /// statt OCR-Artefakte.
 /// </summary>
-public sealed class NotepadAppReader : AppReaderBase
+public sealed class NotepadAppReader : AppReaderBase<NotepadConfig>, IAppReaderSettingsPanelProvider
 {
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { "Notepad" };
     public override string DisplayName => "Notepad (Win32 WM_GETTEXT)";
+
+    /// <inheritdoc />
+    public override string SettingsKey => "notepad";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "Notepad";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(settingsInstance, SettingsDisplayName);
+
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -39,7 +51,7 @@ public sealed class NotepadAppReader : AppReaderBase
     {
         try
         {
-            var maxBufferBytes = context.Config.AppReader.Notepad.MaxBufferKB * 1024;
+            var maxBufferBytes = PluginSettings.MaxBufferKB * 1024;
             var edit = FindEditControl(window.Handle);
 
             var textLength = (int)SendMessage(edit, WM_GETTEXTLENGTH, IntPtr.Zero, IntPtr.Zero);

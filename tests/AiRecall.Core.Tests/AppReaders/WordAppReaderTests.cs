@@ -203,10 +203,12 @@ public class WordAppReaderTests
     public void Read_UiaDisabled_NoUiaContent()
     {
         var cfg = new AppConfig();
-        cfg.AppReader.Documents.EnableUiaExtraction = false;
+        var settings = new DocumentsConfig();
+        settings.EnableUiaExtraction = false;
         var ctx = new AppReaderContext { Config = cfg, Logger = new LoggerConfiguration().CreateLogger() };
 
         var reader = new WordAppReader();
+        AppReaderSettings.CopyInto((DocumentsConfig)reader.Settings!.SettingsInstance!, settings);
         var result = reader.Read(Win("Doc.docx - Word"), ctx);
 
         Assert.NotNull(result);

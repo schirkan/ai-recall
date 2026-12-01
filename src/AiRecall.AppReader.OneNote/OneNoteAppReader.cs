@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Core.Models;
@@ -36,7 +37,7 @@ namespace AiRecall.AppReader.OneNote;
 /// Frontmatter und Attribut-Politik schreibt <c>CaptureWriter</c>.
 /// </para>
 /// </summary>
-public sealed class OneNoteAppReader : AppReaderBase
+public sealed class OneNoteAppReader : AppReaderBase<OneNoteConfig>, IAppReaderSettingsPanelProvider
 {
     /// <summary>OneNote-Prozessname (case-insensitive fuer <see cref="AppReaderBase.MatchesProcess"/>).</summary>
     public const string OneNoteProcessName = "OneNote";
@@ -61,6 +62,17 @@ public sealed class OneNoteAppReader : AppReaderBase
 
     public override IReadOnlyCollection<string> SupportedProcesses { get; } = new[] { OneNoteProcessName };
     public override string DisplayName => "OneNote (COM + Active Page)";
+
+    /// <inheritdoc />
+    public override string SettingsKey => "onenote";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "OneNote";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(settingsInstance, SettingsDisplayName);
+
     public override bool SupportsBackgroundPolling => false;
 
     // ============================================================================
@@ -69,7 +81,7 @@ public sealed class OneNoteAppReader : AppReaderBase
 
     public override AppReaderResult? Read(WindowInfo window, AppReaderContext context)
     {
-        var cfg = context.Config.AppReader.OneNote;
+        var cfg = PluginSettings;
         _logger = context.Logger;
 
         try
@@ -284,8 +296,8 @@ public sealed class OneNoteAppReader : AppReaderBase
     }
 
     private static bool ShouldIncludeSection(OneNoteConfig cfg) =>
-        cfg.HierarchyDepth is "PageAndSection" or "PageAndSectionAndNotebook";
+        cfg.HierarchyDepth is OneNoteHierarchyDepth.PageAndSection or OneNoteHierarchyDepth.PageAndSectionAndNotebook;
 
     private static bool ShouldIncludeNotebook(OneNoteConfig cfg) =>
-        cfg.HierarchyDepth is "PageAndSectionAndNotebook";
+        cfg.HierarchyDepth is OneNoteHierarchyDepth.PageAndSectionAndNotebook;
 }

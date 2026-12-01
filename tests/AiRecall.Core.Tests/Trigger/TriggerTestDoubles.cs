@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-using AiRecall.AppReader.Teams;
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Configuration;
 using AiRecall.Transcription;
 using AiRecall.Trigger;
@@ -22,9 +22,14 @@ namespace AiRecall.Core.Tests.Trigger;
 
 /// <summary>Probe, die dauerhaft "kein Meeting aktiv" liefert.
 /// Nicht interaktiv — wer Push-Verhalten braucht, nutzt <c>FakeProbe</c> aus MeetingTriggerTests.</summary>
-internal sealed class NoopMeetingProbe : IMeetingPresenceProbe
+internal sealed class NoopMeetingProbe : IMeetingPresenceSource
 {
-    public Task<MeetingPresenceSnapshot> GetSnapshotAsync(TeamsConfig cfg, CancellationToken ct)
+    public bool Enabled => true;
+    public bool AutoRecordMeetings => true;
+    public int MinMeetingDurationSeconds => 30;
+    public int PresencePollIntervalSeconds => 5;
+
+    public Task<MeetingPresenceSnapshot> GetSnapshotAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(new MeetingPresenceSnapshot(false, null, null, null));

@@ -1,6 +1,6 @@
 using System;
 
-using AiRecall.AppReader.Teams;
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Audio;
 using AiRecall.Core.Configuration;
 using AiRecall.Transcription;
@@ -31,20 +31,18 @@ public static class MeetingTriggerFactory
     /// <c>AudioConfig.Enabled=false</c>, wird <c>null</c> zurückgegeben.
     /// Teams-Polling und Cloud-Transkription haben eigene Schalter.
     /// </summary>
-    public static MeetingTrigger? TryCreateDefault(AppConfig config, ILogger logger)
+    public static MeetingTrigger? TryCreateDefault(AppConfig config, ILogger logger, IMeetingPresenceSource? presenceSource = null)
     {
         if (config is null) throw new ArgumentNullException(nameof(config));
         if (logger is null) throw new ArgumentNullException(nameof(logger));
 
         // Privacy-First Gate: kein Auto-Recording ohne explizite Opt-in
         if (!config.Audio.Enabled) return null;
-        // Teams polling is a separate opt-in; manual audio is still available.
+        // Ohne Meeting-Plugin (kein IMeetingPresenceSource) gibt es kein Meeting-Polling.
+        if (presenceSource is null) return null;
 
-        // 1. Poller mit TeamsAppReaderProbe
-        var probe = new TeamsAppReaderProbe(logger);
-        var ticker = new PeriodicPresenceTicker(TimeSpan.FromSeconds(
-            Math.Max(1, config.AppReader.Teams.PresencePollIntervalSeconds)));
-        var poller = new MeetingPresencePoller(probe, ticker, new SystemPresenceClock(), logger);
+        // 1. Poller mit der Meeting-Quelle des Plugins (Teams o. ae.)
+        var poller = new MeetingPresencePoller(presenceSource, logger);
 
         // 2. Transkriptions-Provider je nach Konfiguration
         ITranscriptionProvider provider = TranscriptionConfigResolver

@@ -97,8 +97,8 @@ internal static class OneNoteComInterop
     /// <item>null zurueckgeben (Caller faellt auf OCR zurueck)</item>
     /// </list>
     /// </summary>
-    /// <param name="strategy"><c>"WindowsApi"</c>, <c>"HierarchyXml"</c> oder <c>"Auto"</c> (Default).</param>
-    public static OneNoteHierarchyInfo? TryGetActivePage(string strategy = "Auto")
+    /// <param name="strategy">WindowsApi, HierarchyXml oder Auto (Default).</param>
+    public static OneNoteHierarchyInfo? TryGetActivePage(OneNoteActivePageStrategy strategy = OneNoteActivePageStrategy.Auto)
     {
         object? app = null;
         try
@@ -109,15 +109,15 @@ internal static class OneNoteComInterop
             var type = app.GetType();
 
             // Stage 1+2 (schnell + offiziell) — bevorzugt bei Auto / WindowsApi.
-            if (strategy is "WindowsApi" or "Auto")
+            if (strategy is OneNoteActivePageStrategy.WindowsApi or OneNoteActivePageStrategy.Auto)
             {
                 var info = TryStage1Or2(type, app);
                 if (info != null) return info;
-                if (strategy == "WindowsApi") return null;
+                if (strategy == OneNoteActivePageStrategy.WindowsApi) return null;
             }
 
             // Stage 3 (Robust-Fallback) — bei Auto nach Stage 1+2 versuchen.
-            if (strategy is "HierarchyXml" or "Auto")
+            if (strategy is OneNoteActivePageStrategy.HierarchyXml or OneNoteActivePageStrategy.Auto)
             {
                 return TryStage3(type, app);
             }

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-using AiRecall.AppReader.Teams;
+using AiRecall.AppReader.Base;
 using AiRecall.Core.Audio;
 using AiRecall.Core.Configuration;
 using AiRecall.Transcription;
@@ -59,9 +59,13 @@ public sealed class MeetingTrigger : IDisposable, IAsyncDisposable, IRecordingCo
         _manualRecorderFactory = manualRecorderFactory;
     }
 
-    public void Start() => Start(new TeamsConfig());
+    public void Start() => Start(_poller.Source);
 
-    public void Start(TeamsConfig teamsConfig, bool enablePolling = true)
+    /// <summary>
+    /// Startet den Trigger. <paramref name="presenceSource"/> liefert die Meeting-Anwesenheit
+    /// (null = kein Polling, z. B. wenn kein Meeting-Plugin geladen ist).
+    /// </summary>
+    public void Start(IMeetingPresenceSource? presenceSource, bool enablePolling = true)
     {
         _lifecycle.Wait();
         try
@@ -71,10 +75,10 @@ public sealed class MeetingTrigger : IDisposable, IAsyncDisposable, IRecordingCo
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 if (_subscribed) return;
                 _acceptManual = true;
-                if (!enablePolling) return;
+                if (!enablePolling || presenceSource is null) return;
                 _poller.PresenceChanged += OnPresenceChanged;
                 _subscribed = true;
-                try { _poller.StartAsync(teamsConfig, CancellationToken.None).GetAwaiter().GetResult(); }
+                try { _poller.StartAsync(presenceSource, CancellationToken.None).GetAwaiter().GetResult(); }
                 catch
                 {
                     _poller.PresenceChanged -= OnPresenceChanged;

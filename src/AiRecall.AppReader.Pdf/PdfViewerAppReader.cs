@@ -1,4 +1,5 @@
 using System.Text;
+using System.Windows.Forms;
 using AiRecall.AppReader.Base;
 using AiRecall.Core.Models;
 
@@ -20,12 +21,23 @@ namespace AiRecall.AppReader.Pdf;
 /// Filename. Wir parsen robust: erst Full-Path-Variante, dann Fallback
 /// auf Filename-only.
 /// </summary>
-public sealed class PdfViewerAppReader : AppReaderBase
+public sealed class PdfViewerAppReader : AppReaderBase<PdfConfig>, IAppReaderSettingsPanelProvider
 {
     public override IReadOnlyCollection<string> SupportedProcesses =>
         _supportedProcesses ??= LoadSupportedProcesses();
 
     public override string DisplayName => "PDF Viewer (Title)";
+
+    /// <inheritdoc />
+    public override string SettingsKey => "pdf";
+
+    /// <inheritdoc />
+    public override string SettingsDisplayName => "PDF";
+
+    /// <inheritdoc />
+    public Control CreateSettingsPanel(object settingsInstance)
+        => SettingsPanelBuilder.Create(settingsInstance, SettingsDisplayName);
+
 
     private IReadOnlyCollection<string>? _supportedProcesses;
 
@@ -60,7 +72,7 @@ public sealed class PdfViewerAppReader : AppReaderBase
         try
         {
             // Custom-Process-Liste aus Config (falls gesetzt)
-            var configuredProcesses = context.Config.AppReader.Pdf?.Processes;
+            var configuredProcesses = PluginSettings.Processes;
             var isSupported = MatchesProcess(window.ProcessName, SupportedProcesses)
                 || (configuredProcesses != null && MatchesProcess(window.ProcessName, configuredProcesses));
 
